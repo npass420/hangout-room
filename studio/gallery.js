@@ -307,7 +307,7 @@ function shown(o) { for (; o; o = o.parent) if (!o.visible) return false; return
 function canOpen() {
   return !!S.myName && !isOpen && !S.atSketch;
 }
-canvas.addEventListener('pointerdown', e => { downAt = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+canvas.addEventListener('pointerdown', e => { downAt = e.button === 2 ? null : { x: e.clientX, y: e.clientY, id: e.pointerId }; });   // (right-click opens nothing)
 window.addEventListener('pointerup', e => {
   const d = downAt;
   downAt = null;

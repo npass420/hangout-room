@@ -487,10 +487,10 @@ function enterRoom() {
 document.getElementById('enter').addEventListener('click', enterRoom);
 nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom(); });
 
-// ---------- Walking around: drag to look, click the floor to walk there (or W A S D / arrow keys) ----------
+// ---------- Walking around: drag to look, W A S D / arrow keys to walk (phones: tap the floor to walk there) ----------
 const hint = document.getElementById('hint');
 const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk, double tap to run · ⤒ to jump'
-                        : 'Drag to look · click the floor to walk, double click to run (or W A S D) · Space to jump · Shift to sprint';
+                        : 'Drag to look · W A S D to walk · Space to jump · Shift to sprint';
 hint.textContent = HINT_WALK;
 const me = { x: (Math.random() - 0.5) * 2.4, z: HZ - 1.6, tx: null, tz: null, phase: 0, moving: 0,   // you start a step out from the back wall
   run: false, air: 0, vy: 0, land: 0 };
@@ -583,7 +583,7 @@ keysCss.textContent = `
   #keysCard td:first-child { padding-right: 14px; white-space: nowrap; color: #ffe6a0; font-weight: 600; }`;
 document.head.appendChild(keysCss);
 const KEYS = [
-  ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Click the floor', 'Walk there (double click to run)'],
+  ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'],
     ['Drag', 'Look around'], ['Space', 'Jump'], ['Shift', 'Sprint'], ['R', 'Look straight ahead again'], ['Scroll', 'Zoom'],
     ['Portal (back wall)', 'Click it to go back to the Doodle Gallery']]],
   ['Building (🧱 button)', [['W A S D', 'Float about'], ['Space / C', 'Float up / down'], ['Shift', 'Faster'],
@@ -592,7 +592,7 @@ const KEYS = [
     ['Numpad * and /', 'Next and last color'], ['Numpad + and -', 'Brighter and darker (Dark, Normal, Bright, Glow, Glowing)'],
     ['Page Up / Down', 'Height up and down (Auto, 1 to 15; a taken spot stacks above it)'],
     ['T', 'Test wall on the picked square and the next (every color and shade)'],
-    ['R', 'Clear the whole room (asks first; kept as Unsaved)']]],
+    ['R  🧹', 'Clear the whole room (asks first; kept as Unsaved)']]],
   ['Tools (buttons up the left)', [['P  🖌', 'Paint: click a block to give it the tray\'s color and shade'],
     ['H  🔨', 'Hammer: click a block to smash it'], ['X  👁', 'X-ray: orbs on a laser grid (click an orb to pick up its color and shade)']]],
   ['Moving sections (✋ on the tray)', [['M', 'Move mode on and off'], ['Click squares', 'Pick them (every block on them, all the way up)'],
@@ -608,6 +608,7 @@ keysCard.id = 'keysCard';
 keysCard.innerHTML = KEYS.map(([head, rows]) => `<h4>${head}</h4><table>${rows.map(([k, w]) => `<tr><td>${k}</td><td>${w}</td></tr>`).join('')}</table>`).join('');
 document.body.append(keysBtn, keysCard);
 keysBtn.addEventListener('click', () => { keysBtn.blur(); keysBtn.classList.toggle('on', keysCard.classList.toggle('up')); });
+window.addEventListener('close-panels', () => { keysCard.classList.remove('up'); keysBtn.classList.remove('on'); });   // (right-click closes it)
 
 // ---------- Keys ----------
 const keys = new Set();
@@ -700,6 +701,7 @@ const touchPts = new Map();
 let pinchDist = 0;
 function pinchSpread() { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }
 canvas.addEventListener('pointerdown', e => {
+  if (e.button === 2) return;   // (right-click only closes what's open: hud.js)
   if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
   touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2) { pinchDist = pinchSpread(); down = null; return; }   // a pinch, not a tap
@@ -724,7 +726,7 @@ window.addEventListener('pointermove', e => {
   lastX = e.clientX; lastY = e.clientY;
   if (!down && e.target === canvas && !PHONE) {   // show where a click would take you
     const p = pickUnder(e);
-    canvas.style.cursor = builder.cursor || (p ? 'pointer' : 'grab');
+    canvas.style.cursor = builder.cursor || (p && !p.floor ? 'pointer' : 'grab');   // (the floor's only clickable on phones)
   }
 });
 let lastTap = { t: 0, x: 0, y: 0 };
@@ -742,7 +744,7 @@ window.addEventListener('pointerup', e => {
   const p = pickUnder(e);
   if (!p) return;
   if (p.portalFrame) { goGallery(); return; }
-  if (p.floor) {   // a second tap close by and soon after: run there instead
+  if (p.floor && PHONE) {   // (tap to walk on phones only; on a computer it's W A S D) a second tap close by and soon after: run there instead
     const again = performance.now() - lastTap.t < 400 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40;
     walkTo(p.floor.x, p.floor.z, again);
     lastTap = { t: again ? 0 : performance.now(), x: e.clientX, y: e.clientY };

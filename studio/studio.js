@@ -27,6 +27,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { setupHud } from '../hud.js';
+import { swapButton, SWAP_SPOT } from '../pieces/swapbutton.js';
+import { swapTo, takeSwap } from '../swap.js';
 setupHud();   // (the corner buttons open and close the chat, the menu and who's here; the title fades: see hud.js)
 
 // ---------- Black and gold marble (marble.jpg, a Kindroid image) ----------
@@ -339,6 +341,29 @@ const switchGlow = new THREE.MeshBasicMaterial({ color: 0xffe8c4, toneMapped: fa
   scene.add(switchGroup);
 })();
 
+// The 8 ball button on the left-hand picture wall, mirroring the light switch: click it and the gallery flashes white
+// and comes back as the billiard room (pool/billiard.js), you on the same spot; the same button there brings you back
+const poolButton = swapButton();
+poolButton.position.set(SWAP_SPOT.x, SWAP_SPOT.y, SWAP_SPOT.z); poolButton.rotation.y = SWAP_SPOT.ry;
+scene.add(poolButton);
+const swapFlash = document.createElement('div');
+swapFlash.style.cssText = 'position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; transition:opacity 0.25s; z-index:40;';
+document.body.appendChild(swapFlash);
+function swapToPool() {
+  if (leaving || porting || chair != null || anim || S.atSketch) return;
+  leaving = true;
+  me.tx = me.tz = null; marker.visible = false;
+  try { sfx.ping(); } catch (e) {}
+  swapFlash.style.opacity = '1';
+  const spot = { x: +me.x.toFixed(2), z: +me.z.toFixed(2), yaw, pitch };
+  setTimeout(() => {   // (off this room's list first, so you don't show in both rooms at once)
+    let gone = false;
+    const go = () => { if (!gone) { gone = true; swapTo('pool', spot); } };
+    remove(ref(db, 'room/presence/' + myId)).catch(() => {}).then(go);
+    setTimeout(go, 1000);
+  }, 260);
+}
+
 // The portals, small framed pictures hung side by side in the middle of the back wall: the Maker on the left (gold),
 // Blocks, the Game Room, in the middle (purple), the Scene Room on the right (blue) (as you face the wall). There's room for five along the wall
 // (centers about x = -4.6, -2.3, 0, 2.3, 4.6). Click one: it flares, a golden flash, and you're in that room.
@@ -637,15 +662,21 @@ function enterRoom() {
 document.getElementById('enter').addEventListener('click', enterRoom);
 nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom(); });
 
-// ---------- Walking around: drag to look, click the floor to walk there (or W A S D / arrow keys) ----------
+// ---------- Walking around: drag to look, W A S D / arrow keys to walk (phones: tap the floor to walk there) ----------
 const hint = document.getElementById('hint');
 const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk · tap the board to doodle · tap a picture to see it'
-                        : 'Drag to look · click the floor to walk (or W A S D) · click a throne (or Z) to sit · click the board to doodle · click a picture to see it';
+                        : 'Drag to look · W A S D to walk · click a throne (or Z) to sit · click the board to doodle · click a picture to see it';
 hint.textContent = HINT_WALK;
 const LIMIT = R2 - 0.5;                       // how close to the walls you can walk
 const TABLE_KEEP = THRONE_AT + 0.31 + 0.25;   // how close to the table's middle you can walk (out past the thrones, plus your body)
 const me = { x: (Math.random() - 0.5) * 2.4, z: R2 - 1.2, tx: null, tz: null };   // you start a step out from the back wall (spread a little, so nobody stacks up)
 let yaw = 0, pitch = -0.05;                   // facing the doodle board
+{ const back = takeSwap('gallery');   // (back from the billiard room: on the same spot, facing the same way)
+  if (back && Number.isFinite(back.x) && Number.isFinite(back.z)) {
+    [me.x, me.z] = clampSpot(back.x, back.z);
+    if (Number.isFinite(back.yaw)) yaw = back.yaw;
+    if (Number.isFinite(back.pitch)) pitch = Math.max(-1.2, Math.min(1.2, back.pitch));
+  } }
 let anim = null;                              // a camera move in progress (walking up to the board and back)
 const boardSaved = { x: 0, z: 0, yaw: 0, pitch: 0 };
 const boardSpot = { x: 0, z: 0 };            // where your snowman stands while you're at the board
@@ -958,6 +989,7 @@ function pickUnder(e) {   // the first real thing under the pointer (not the neo
   if (u.throne != null) return { throne: u.throne };
   if (u.sketch) return { sketch: true };
   if (u.lightSwitch) return { lightSwitch: true };
+  if (u.poolSwap) return { poolSwap: true };
   if (u.portalFrame) return { portalFrame: u.portalFrame, portalName: u.portalName };
   if (u.gallery) return { gallery: true };   // the gallery opens its own viewer
   if (u.floor) return { floor: hit.point };
@@ -968,6 +1000,7 @@ const touchPts = new Map();
 let pinchDist = 0;
 function pinchSpread() { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }
 canvas.addEventListener('pointerdown', e => {
+  if (e.button === 2) return;   // (right-click only closes what's open: hud.js)
   if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
   touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2) { pinchDist = pinchSpread(); down = null; return; }   // a pinch, not a tap
@@ -998,7 +1031,7 @@ window.addEventListener('pointermove', e => {
   if (!down && e.target === canvas && !PHONE) {   // show where a click would take you
     const p = S.atSketch || anim ? null : pickUnder(e);
     pointedPortal = p && p.portalFrame ? p.portalFrame : null;   // (its name glows above it)
-    canvas.style.cursor = p && (p.lamp || p.portal != null || p.summon || p.circle || (p.board && game.canTap(p.board)) || p.throne != null || p.sketch || p.lightSwitch || p.portalFrame || p.gallery || p.floor) ? 'pointer' : 'grab';
+    canvas.style.cursor = p && (p.lamp || p.portal != null || p.summon || p.circle || (p.board && game.canTap(p.board)) || p.throne != null || p.sketch || p.lightSwitch || p.poolSwap || p.portalFrame || p.gallery) ? 'pointer' : 'grab';   // (the floor's only clickable on phones)
   }
 });
 window.addEventListener('pointerup', e => {
@@ -1017,8 +1050,9 @@ window.addEventListener('pointerup', e => {
   else if (p.throne != null) { if (chair == null) sitThrone(p.throne); else switchThrone(p.throne); }
   else if (p.sketch) enterSketch();
   else if (p.lightSwitch) nextNeon();
+  else if (p.poolSwap) swapToPool();
   else if (p.portalFrame) goRoom(p.portalFrame);
-  else if (p.floor) walkTo(p.floor.x, p.floor.z);
+  else if (p.floor && PHONE) walkTo(p.floor.x, p.floor.z);   // (tap to walk on phones only; on a computer it's W A S D)
 });
 
 // ---------- Window resize ----------

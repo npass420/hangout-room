@@ -460,7 +460,7 @@ function shapeEnd(start, p, sh, exact) {   // where a shape's far corner goes (S
   return [start[0] + (dx < 0 ? -m : m), start[1] + (dy < 0 ? -m : m)];
 }
 cv.addEventListener('pointerdown', e => {
-  if (!canDraw()) return;
+  if (e.button === 2 || !canDraw()) return;   // (right-click only closes what's open: hud.js)
   e.preventDefault();
   endLine();
   const key = push(doodlesRef).key;

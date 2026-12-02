@@ -1,7 +1,8 @@
 // =====================================================================================================================
 // >>>>> START OF FILE: HangoutRoom/maker/room.js <<<<<
 // A Workshop-style room on the site: plain matte white walls, floor and ceiling, a blue neon tube along every edge and
-// corner (hot and whiter down its middle, lighting the walls like real neon), soft even light. The Maker
+// corner (hot and whiter down its middle, lighting the walls like real neon: its glow on the walls, floor and ceiling is
+// worked out once when the room loads and kept, so it costs nothing while you're in there), soft even light. The Maker
 // (maker/maker.js) and the Scene room (maker/scene.js) are both this room, at their own sizes.
 // Everything a site room has: the name box, snowmen walking about, chat, who's here, the portal home on the back wall
 // (click it to go back to the Doodle Gallery), and the ⌨ instructions button top left.
@@ -9,7 +10,8 @@
 // the floor, the room fades away, and a round wall and a shallow dome rise and close round everyone. It's shared:
 // whoever turns it on or picks a scene, everyone in the room sees it. Out on the water you can walk well past where
 // the walls were. Running here through the launchers, the 🌌 window also lets you try your own Assets pictures as the
-// walls or the dome, just for you.
+// walls or the dome, just for you. The way out (🌀, while the holodeck's on): the portal home shows, floating over
+// the water where the back wall was; click it (or walk to it and click) to go back. 🌀 again hides it.
 //   startRoom({ key, title, HX, HZ, RH, dome: { radius, wall, rise }, bench })
 //     key: 'maker' or 'scene' (its place in the database); HX, HZ: half the room's width and length; RH: its height
 //     bench: (the Maker) makeBench(ctx), the stands and their tools (maker/bench.js)
@@ -29,7 +31,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 
 const WHITE = 0xe6e6e6;          // the walls' white
 const FILL = 0.6, LAMP = 1.0;    // the even light everywhere, and the soft light from high above
@@ -46,25 +47,35 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   renderer.toneMappingExposure = 1.0;   // (the Workshop's own light, not the gallery's)
 
   // ---------- The glow: anything well past white (the neon, the holodeck's build lines) blooms softly ----------
-  const target = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: 4 });
+  const target = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: PHONE ? 0 : 4 });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.6, 0.4, 1.2);
+  const GLOW_RES = PHONE ? 0.5 : 1;   // (phones work the glow out at half size: it's soft anyway)
+  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth * GLOW_RES, window.innerHeight * GLOW_RES), 0.6, 0.4, 1.2);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
   // ---------- The room: white walls and ceiling, and a white floor you can click to walk on ----------
   const room = new THREE.Group();
   scene.add(room);
-  const wallMat = new THREE.MeshStandardMaterial({ color: WHITE, roughness: 1, metalness: 0, side: THREE.BackSide, envMapIntensity: 0 });
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(HX * 2, RH, HZ * 2), wallMat);
-  walls.position.y = RH / 2;
-  room.add(walls);
-  const floorMat = new THREE.MeshStandardMaterial({ color: WHITE, roughness: 1, metalness: 0, envMapIntensity: 0 });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(HX * 2, HZ * 2), floorMat);
-  floor.rotation.x = -Math.PI / 2; floor.position.y = 0.001;
+  const roomMats = [];   // (each wall, the floor and the ceiling has its own, carrying its own baked neon glow)
+  const surface = (w, h, x, y, z, rx, ry) => {
+    const m = new THREE.MeshStandardMaterial({ color: WHITE, roughness: 1, metalness: 0, envMapIntensity: 0 });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+    mesh.position.set(x, y, z); mesh.rotation.set(rx, ry, 0);
+    room.add(mesh); roomMats.push(m);
+    return mesh;
+  };
+  const faces = [
+    surface(HX * 2, RH, 0, RH / 2, -HZ, 0, 0),                 // (the front wall, facing in)
+    surface(HX * 2, RH, 0, RH / 2, HZ, 0, Math.PI),            // (the back wall, with the portal)
+    surface(HZ * 2, RH, -HX, RH / 2, 0, 0, Math.PI / 2),       // (the left wall)
+    surface(HZ * 2, RH, HX, RH / 2, 0, 0, -Math.PI / 2),       // (the right wall)
+    surface(HX * 2, HZ * 2, 0, RH, 0, Math.PI / 2, 0)          // (the ceiling, facing down)
+  ];
+  const floor = surface(HX * 2, HZ * 2, 0, 0.001, 0, -Math.PI / 2, 0);
   floor.userData.floor = true;
-  room.add(floor);
+  faces.push(floor);
   const fill = new THREE.AmbientLight(0xffffff, FILL);
   const lamp = new THREE.DirectionalLight(0xffffff, LAMP);   // (from above and a little behind you, so things show their shape)
   lamp.position.set(1, RH, 3);
@@ -119,22 +130,68 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
     const knotGeo = new THREE.SphereGeometry(NEON_R, 12, 6);
     for (const x of [-hx, hx]) for (const y of [low, top]) for (const z of [-hz, hz]) { const k = new THREE.Mesh(knotGeo, knotMat); k.position.set(x, y, z); neon.add(k); }
   }
-  RectAreaLightUniformsLib.init();
-  const neonLights = [];
+  // ---------- The neon's glow on the walls, floor and ceiling, worked out once ----------
+  // Each edge's tube shines into the room like a thin strip of light angled in. Rather than lights worked out every frame
+  // (twelve of them, the heaviest kind there is, and slow on phones), the light every spot of every surface gets from
+  // every strip is added up exactly once here and kept as a glow on that surface. The surfaces are plain matte white,
+  // so it looks the same as being lit, and costs nothing after. Things in the room get the neon's average blue instead.
+  const strips = [];
   {
     const hx = HX - NEON_R, hz = HZ - NEON_R, low = NEON_R, top = RH - NEON_R, V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const edgeLight = (at, toward, w, h) => {
-      const l = new THREE.RectAreaLight(NEON, NEON_LIGHT, w, h);
-      l.position.copy(at); l.lookAt(at.clone().add(toward));
-      room.add(l); neonLights.push(l);
-    };
+    const strip = (mid, toward, along, len) => strips.push({ a: mid.clone().addScaledVector(along, -len / 2), d: along, len, n: toward.clone().normalize() });
+    const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
     for (const s of [-1, 1]) {
-      edgeLight(V(0, low, s * hz), V(0, 1, -s), HX * 2 - 0.1, 0.04);
-      edgeLight(V(s * hx, low, 0), V(-s, 1, 0), 0.04, HZ * 2 - 0.1);
-      edgeLight(V(0, top, s * hz), V(0, -1, -s), HX * 2 - 0.1, 0.04);
-      edgeLight(V(s * hx, top, 0), V(-s, -1, 0), 0.04, HZ * 2 - 0.1);
+      strip(V(0, low, s * hz), V(0, 1, -s), X, HX * 2 - 0.1);
+      strip(V(s * hx, low, 0), V(-s, 1, 0), Z, HZ * 2 - 0.1);
+      strip(V(0, top, s * hz), V(0, -1, -s), X, HX * 2 - 0.1);
+      strip(V(s * hx, top, 0), V(-s, -1, 0), Z, HZ * 2 - 0.1);
     }
-    for (const x of [-hx, hx]) for (const z of [-hz, hz]) edgeLight(V(x, RH / 2, z), V(-x, 0, -z), 0.04, RH - 0.1);
+    for (const x of [-hx, hx]) for (const z of [-hz, hz]) strip(V(x, RH / 2, z), V(-x, 0, -z), Y, RH - 0.1);
+  }
+  const STRIP_W = 0.04;   // (each strip's width)
+  function lightAt(p, nr) {   // (how much light a spot gets from all the strips: each one worked out exactly along its length)
+    let e = 0;
+    for (const st of strips) {
+      const qx = p.x - st.a.x, qy = p.y - st.a.y, qz = p.z - st.a.z;
+      const a = st.n.x * qx + st.n.y * qy + st.n.z * qz;        // (in front of the strip?)
+      if (a <= 0) continue;
+      const b = nr.x * qx + nr.y * qy + nr.z * qz, c = nr.x * st.d.x + nr.y * st.d.y + nr.z * st.d.z;
+      const m = qx * st.d.x + qy * st.d.y + qz * st.d.z, h2 = Math.max(qx * qx + qy * qy + qz * qz - m * m, 0.0004), h = Math.sqrt(h2);
+      // the part of the strip that faces the spot's surface: where c t - b > 0
+      let t0 = 0, t1 = st.len;
+      if (Math.abs(c) < 1e-6) { if (-b <= 0) continue; } else if (c > 0) t0 = Math.max(t0, b / c); else t1 = Math.min(t1, b / c);
+      if (t1 <= t0) continue;
+      const F = t => { const u = t - m, r2 = u * u + h2;   // (the light along the strip, added up from its start to t)
+        const i0 = u / (2 * h2 * r2) + Math.atan(u / h) / (2 * h2 * h), i1 = -1 / (2 * r2);
+        return (c * m - b) * i0 + c * i1; };
+      e += a * (F(t1) - F(t0));
+    }
+    return e * NEON_LIGHT * STRIP_W;
+  }
+  const ALBEDO = new THREE.Color(WHITE).r;   // (how much of the light the white gives back)
+  const avgLight = (() => {   // (the neon's light in the middle of the room, every way round: what things in the room get)
+    const c = new THREE.Vector3(0, 1.2, 0);
+    const dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(d => new THREE.Vector3(...d));
+    return dirs.reduce((t, d) => t + lightAt(c, d), 0) / dirs.length;
+  })();
+  const neonFill = new THREE.AmbientLight(NEON, avgLight);
+  scene.add(neonFill);
+  const PER_M = PHONE ? 10 : 20;   // (glow detail: spots per meter; the glow changes slowly, so this is plenty)
+  for (const f of faces) {
+    f.updateMatrixWorld(true);
+    const w = f.geometry.parameters.width, h = f.geometry.parameters.height;
+    const tw = Math.min(512, Math.ceil(w * PER_M)), th = Math.min(512, Math.ceil(h * PER_M));
+    const data = new Uint16Array(tw * th * 4);
+    const nr = new THREE.Vector3(0, 0, 1).transformDirection(f.matrixWorld), p = new THREE.Vector3();
+    for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
+      p.set(((i + 0.5) / tw - 0.5) * w, ((j + 0.5) / th - 0.5) * h, 0).applyMatrix4(f.matrixWorld);
+      const glow = Math.max(0, lightAt(p, nr) - avgLight) * ALBEDO / Math.PI;   // (the even part comes from the fill above)
+      const v = THREE.DataUtils.toHalfFloat(glow), k = (j * tw + i) * 4;
+      data[k] = data[k + 1] = data[k + 2] = v; data[k + 3] = 15360;   // (15360: one, in half floats)
+    }
+    const tex = new THREE.DataTexture(data, tw, th, THREE.RGBAFormat, THREE.HalfFloatType);
+    tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+    f.material.emissive = NEON.clone(); f.material.emissiveMap = tex; f.material.needsUpdate = true;
   }
 
   // ---------- Reflections: a snapshot of the room (or the holodeck's scene), used by every shiny thing in it ----------
@@ -163,7 +220,10 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   function showScene() {
     const sc = SCENES[Math.max(0, Math.min(SCENES.length - 1, shared.s | 0))];
     holo.pictures({ walls: tryWalls || sc.walls, walls2: tryWalls ? '' : (sc.walls2 || ''), dome: tryWalls || tryDome ? tryDome : (sc.dome || ''), night: sc.night, copies: tryWalls ? 0 : (sc.copies || 0) });
-    holo.show(shared.on || !!(tryWalls || tryDome));
+    const on = shared.on || !!(tryWalls || tryDome);
+    holo.show(on);
+    exitBtn.style.display = on ? 'block' : 'none';
+    if (!on && exitShown) showExit(false);   // (back in the room: the portal's on its wall again)
     drawHolo();
   }
   function setShared(next) {   // (everyone sees it)
@@ -174,14 +234,14 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   function fadeRoom(k) {   // (the white room fading as the scene forms: 0 there, 1 gone)
     const gone = k >= 1;
     room.visible = !gone;
-    portal.group.visible = !gone && k < 0.5;
-    for (const m of [wallMat, floorMat]) {
+    portal.group.visible = (!gone && k < 0.5) || exitShown;   // (the way out: shown over the water when asked)
+    for (const m of roomMats) {
       const want = k > 0;
       if (m.transparent !== want) { m.transparent = want; m.depthWrite = !want; m.needsUpdate = true; }
-      m.opacity = 1 - k;
+      m.opacity = 1 - k; m.emissiveIntensity = 1 - k;
     }
     tubeMat.uniforms.level.value = knotMat.uniforms.level.value = NEON_LEVEL * (1 - k);
-    for (const l of neonLights) l.intensity = NEON_LIGHT * (1 - k);
+    neonFill.intensity = avgLight * (1 - k);
     fill.intensity = FILL * (1 - 0.55 * k); lamp.intensity = LAMP * (1 - 0.6 * k);
   }
 
@@ -193,6 +253,25 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   const whiteout = document.createElement('div');
   whiteout.style.cssText = 'position:fixed; inset:0; background:radial-gradient(ellipse at center, #fff4d6 0%, #ffd27a 45%, #e6a63c 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:5;';
   document.body.appendChild(whiteout);
+  // ---------- The way out (🌀): while the holodeck's on, the portal home shows over the water where the back wall was ----------
+  let exitShown = false;
+  const exitBtn = document.createElement('button');
+  exitBtn.id = 'exitBtn'; exitBtn.className = 'corner'; exitBtn.title = 'Way out'; exitBtn.textContent = '🌀';
+  exitBtn.style.cssText = `left: 16px; bottom: ${bench ? 172 : 120}px; font-size: 19px; display: none;`;
+  document.body.appendChild(exitBtn);
+  function showExit(on) {
+    exitShown = on;
+    exitBtn.classList.toggle('on', on);
+    if (on) {   // (it arrives with a flash of its light)
+      const t0 = performance.now();
+      (function flash() {
+        const e = Math.min((performance.now() - t0) / 900, 1);
+        if (!leaving) portal.flare(Math.sin(e * Math.PI) * 0.8);
+        if (e < 1) requestAnimationFrame(flash);
+      })();
+    }
+  }
+  exitBtn.addEventListener('click', () => { exitBtn.blur(); showExit(!exitShown); });
   let leaving = false;
   function goGallery() {
     if (leaving) return;
@@ -366,7 +445,7 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
 
   // ---------- You ----------
   const hint = document.getElementById('hint');
-  const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk' : 'Drag to look · click the floor to walk (or W A S D) · ⌨ top left for every key';
+  const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk' : 'Drag to look · W A S D to walk · ⌨ top left for every key';
   hint.textContent = HINT_WALK;
   const me = { x: (Math.random() - 0.5) * 1.2, z: HZ - 1.2, tx: null, tz: null, phase: 0, moving: 0 };
   let yaw = 0, pitch = -0.08;
@@ -413,7 +492,7 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   const css = document.createElement('style');
   css.textContent = `
     #keysBtn { left: 16px; top: 16px; font-size: 19px; }
-    #keysBtn.on, #holoBtn.on { background: rgba(233,201,143,0.92); color: #2a1c10; }
+    #keysBtn.on, #holoBtn.on, #exitBtn.on { background: rgba(233,201,143,0.92); color: #2a1c10; }
     #keysCard { position: fixed; left: 16px; top: 66px; z-index: 15; display: none; max-height: calc(100vh - 150px); overflow-y: auto;
       padding: 14px 18px; border-radius: 16px; background: rgba(20,16,12,0.9); color: #f3e6cf; font-size: 14px; line-height: 1.5;
       box-shadow: 0 4px 16px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(201,162,39,0.6); }
@@ -477,10 +556,11 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
 
   // ---------- The instructions: the ⌨ button (top left) opens a card with every key ----------
   const KEYS = [
-    ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Click the floor', 'Walk there'], ['Drag', 'Look around'],
+    ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Drag', 'Look around'],
       ['Scroll', 'Zoom'], ['R', 'Look straight ahead again'], ['Portal (back wall)', 'Click it to go back to the Doodle Gallery']]],
     ['Holodeck (🌌)', [['H', 'Holodeck on and off, for everyone in the room'], ['🌌 button', 'Pick the scene (everyone sees it)' + (location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? ', or try your own pictures as the walls or the dome (just for you)' : '')],
-      ['Out on the water', 'Walk anywhere inside the dome, well past where the walls were']]],
+      ['Out on the water', 'Walk anywhere inside the dome, well past where the walls were'],
+      ['🌀 Way out', 'Shows the portal home over the water (click it to go back to the Doodle Gallery); 🌀 again hides it']]],
     ...(bench ? bench.help : [])
   ];
   const keysBtn = document.createElement('button');
@@ -490,6 +570,10 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   keysCard.innerHTML = KEYS.map(([head, rows]) => `<h4>${head}</h4><table>${rows.map(([k, w]) => `<tr><td>${k}</td><td>${w}</td></tr>`).join('')}</table>`).join('');
   document.body.append(keysBtn, keysCard);
   keysBtn.addEventListener('click', () => { keysBtn.blur(); keysBtn.classList.toggle('on', keysCard.classList.toggle('up')); });
+  window.addEventListener('close-panels', () => {   // (right-click closes the instructions and the holodeck window)
+    keysCard.classList.remove('up'); keysBtn.classList.remove('on');
+    holoCard.classList.remove('up');
+  });
 
   // ---------- Entering ----------
   const nameBox = document.getElementById('nameBox');
@@ -601,6 +685,7 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   let pinchDist = 0;
   const pinchSpread = () => { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   canvas.addEventListener('pointerdown', e => {
+    if (e.button === 2) return;   // (right-click only closes what's open: hud.js)
     if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
     touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touchPts.size === 2) { pinchDist = pinchSpread(); down = null; return; }
@@ -621,7 +706,7 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
     if (!down && e.target === canvas && !PHONE) {
       const hits = hitsAt(e);
       const p = pickUnder(hits);
-      canvas.style.cursor = (bench && bench.hover(hits)) || (p ? 'pointer' : 'grab');
+      canvas.style.cursor = (bench && bench.hover(hits)) || (p && !p.floor ? 'pointer' : 'grab');   // (the floor's only clickable on phones)
     }
   });
   window.addEventListener('pointerup', e => {
@@ -635,14 +720,14 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
     const p = pickUnder(hits);
     if (!p) return;
     if (p.portalFrame) goGallery();
-    else if (p.floor) walkTo(p.floor.x, p.floor.z);
+    else if (p.floor && PHONE) walkTo(p.floor.x, p.floor.z);   // (tap to walk on phones only; on a computer it's W A S D)
   });
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
     composer.setSize(window.innerWidth, window.innerHeight);
-    bloom.setSize(window.innerWidth, window.innerHeight);
+    bloom.setSize(window.innerWidth * GLOW_RES, window.innerHeight * GLOW_RES);
   });
 
   // ---------- The frame loop ----------

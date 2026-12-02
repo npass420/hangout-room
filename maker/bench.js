@@ -398,6 +398,7 @@ export function makeBench({ scene, camera, canvas, HX, HZ, RH, noReflect, reflec
     askYes = yes; askBox.classList.add('up');
   }
   const closeAsk = () => { askBox.classList.remove('up'); askYes = null; };
+  window.addEventListener('close-panels', () => { if (askBox.classList.contains('up')) closeAsk(); if (saves.classList.contains('up')) setSaves(false); });   // (right-click: no, and the saves close)
   askBox.querySelector('.yes').addEventListener('click', e => { e.currentTarget.blur(); const f = askYes; closeAsk(); if (f) f(); });
   askBox.querySelector('.no').addEventListener('click', e => { e.currentTarget.blur(); closeAsk(); });
   const setSaves = on => { saves.classList.toggle('up', on); saveBtn.classList.toggle('on', on); if (!on) saveName.blur(); else drawSaves(); };

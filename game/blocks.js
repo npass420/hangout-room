@@ -20,7 +20,7 @@
 //     flat and pops into soft chunks that bounce on the cushions. Everyone sees blocks pop when they go.
 //   The paint (P, or 🖌 over the build button): click a block and it takes the color and shade picked in the tray,
 //     with a little splash of paint drops.
-//   X-ray (X, or 👁 at the top of the buttons): the blueprint: every block shrinks to a small glowing orb in its color, and a
+//   X-ray (X, or 👁 over the hammer): the blueprint: every block shrinks to a small glowing orb in its color, and a
 //     see-through laser lattice lights up along every floor square, all three ways, so you can see the framework and
 //     what's inside a build. Click an orb to pick up its color and shade. X again and they grow back.
 //   Arrow keys (with a square picked): the picked square hops one floor square that way (up is always away from you),
@@ -29,7 +29,7 @@
 //     the way up), Enter lifts them and they float, the arrows carry them a square at a time, Q and E turn them,
 //     Page Up and Down raise and lower them; Enter sets it down (only where nothing's in the way: the outline goes red
 //     if something is), Esc puts it back where it was. Everyone sees it move when it's set down.
-//   R: clear the whole room, after an "are you sure?" (every block goes, for everyone; kept as Unsaved first).
+//   R, or 🧹 at the top of the buttons: clear the whole room, after an "are you sure?" (every block goes, for everyone; kept as Unsaved first).
 //   Saved builds (💾 on the tray's left corner): name the room's build and save it; the list shows everyone's saves,
 //     each with Load (asks first; replaces the room's build, which is kept as Unsaved first) and a bin to delete it.
 //     Unsaved is always at the top: whatever was in the room before the last clear or load.
@@ -556,6 +556,7 @@ export function makeBuilder({ scene, camera, canvas, TILE, HX, HZ, RH, onEdit })
   const askOpen = () => ask.classList.contains('up');
   function closeAsk() { ask.classList.remove('up'); onYes = null; }
   function sayYes() { const fn = onYes; closeAsk(); if (fn) fn(); }
+  window.addEventListener('close-panels', () => { if (askOpen()) closeAsk(); if (savesCard.classList.contains('up')) setSaves(false); });   // (right-click: no, and the saves close)
   ask.querySelector('.yes').addEventListener('click', e => { e.currentTarget.blur(); sayYes(); });
   ask.querySelector('.no').addEventListener('click', e => { e.currentTarget.blur(); closeAsk(); });
 
@@ -647,6 +648,7 @@ export function makeBuilder({ scene, camera, canvas, TILE, HX, HZ, RH, onEdit })
     #paintBtn { left: 16px; bottom: 120px; font-size: 20px; display: none; }
     #hammerBtn { left: 16px; bottom: 172px; font-size: 20px; display: none; }
     #xrayBtn { left: 16px; bottom: 224px; font-size: 20px; display: none; }
+    #clearBtn { left: 16px; bottom: 276px; font-size: 20px; display: none; }
     #buildTray { position: fixed; left: 50%; bottom: 14px; z-index: 12; transform: translate(-50%, 160%); transition: transform 0.35s cubic-bezier(.2,1.3,.4,1);
       display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 14px; border-radius: 16px; max-width: calc(100vw - 130px);
       background: rgba(20,16,12,0.82); box-shadow: 0 4px 16px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(201,162,39,0.6); }
@@ -697,6 +699,7 @@ export function makeBuilder({ scene, camera, canvas, TILE, HX, HZ, RH, onEdit })
   const paintBtn = corner('paintBtn', 'Paint (P)', '🖌');
   const hammerBtn = corner('hammerBtn', 'Hammer (H)', '🔨');
   const xrayBtn = corner('xrayBtn', 'X-ray (X)', '👁');
+  const clearBtn = corner('clearBtn', 'Clear the room (R)', '🧹');
   const tray = document.createElement('div');
   tray.id = 'buildTray';
   const colorRows = [document.createElement('div'), document.createElement('div')];
@@ -758,6 +761,8 @@ export function makeBuilder({ scene, camera, canvas, TILE, HX, HZ, RH, onEdit })
   hammerBtn.addEventListener('click', () => { hammerBtn.blur(); setHammer(!hammerOn); });
   paintBtn.addEventListener('click', () => { paintBtn.blur(); setPaint(!paintOn); });
   xrayBtn.addEventListener('click', () => { xrayBtn.blur(); setXray(!xray); });
+  clearBtn.addEventListener('click', () => { clearBtn.blur(); askClear(); });
+  function askClear() { confirmBox('This will clear the whole room.<br>Are you sure? (It\'s kept as Unsaved first.)', 'Clear it', 'Keep building', clearAll); }
 
   // ---------- Edit mode: floating ----------
   const pos = new THREE.Vector3();
@@ -765,7 +770,7 @@ export function makeBuilder({ scene, camera, canvas, TILE, HX, HZ, RH, onEdit })
     editing = !editing;
     btn.classList.toggle('on', editing);
     tray.classList.toggle('up', editing);
-    paintBtn.style.display = hammerBtn.style.display = xrayBtn.style.display = editing ? 'block' : 'none';
+    paintBtn.style.display = hammerBtn.style.display = xrayBtn.style.display = clearBtn.style.display = editing ? 'block' : 'none';
     if (editing) pos.copy(camera.position);
     else { closeAsk(); setHammer(false); setPaint(false); setXray(false); setMove(false); setSaves(false); }
     showMarks(); showMoveMarks();
@@ -814,7 +819,7 @@ export function makeBuilder({ scene, camera, canvas, TILE, HX, HZ, RH, onEdit })
       if (k === 'p') { setPaint(!paintOn); return true; }
       if (k === 'm') { setMove(!moveOn); return true; }
       if (k === 'x') { setXray(!xray); return true; }
-      if (k === 'r') { confirmBox('This will clear the whole room.<br>Are you sure? (It\'s kept as Unsaved first.)', 'Clear it', 'Keep building', clearAll); return true; }
+      if (k === 'r') { askClear(); return true; }
       if (k === 't') { testWall(); return true; }
       return false;
     },
