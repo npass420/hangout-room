@@ -6,7 +6,8 @@
 // as it builds. Taking it down runs the other way: the dome opens and sinks back into the water, and the water
 // draws back to the middle.
 // The pictures make the scene: the walls picture wraps round the wall and up the dome in copies side by side, every
-// other one mirrored so they meet without a seam, each keeping the picture's true shape. A second walls picture (if
+// other one mirrored so they meet without a seam (the mirroring's done in the shader, read from just inside the
+// picture's edges, so the fold stays clean), each keeping the picture's true shape. A second walls picture (if
 // given: like the lagoon without its moon, so there's only one) goes on every copy but the first. A scene made of
 // wide panoramas can ask for just two copies round (the picture and its second); a picture taller than the dome
 // blends its top into the dome picture, which closes the top,
@@ -38,6 +39,7 @@ const SKY_GLSL = `
   uniform sampler2D uWalls, uWalls2, uDome;
   uniform float uHasWalls, uHasWalls2, uHasDome, uCopies, uPicH, uWallTop, uR, uW, uRc, uCy, uThTop, uL, uRd, uTime, uBuild;
   uniform vec3 uNight;
+  const float EDGE = 0.0015;   // (how far in from a picture's edges it's read: about three dots on a big picture)
   float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float sOf(vec3 p) {   // how far up the wall and dome this point is, measured along the surface from the floor
     if (p.y <= uW) return max(p.y, 0.0);
@@ -59,9 +61,16 @@ const SKY_GLSL = `
       vec2 g1 = vec2(dFdx(u), dFdy(u)), g2 = vec2(dFdx(u2), dFdy(u2));
       vec2 gu = abs(g1.x) + abs(g1.y) < abs(g2.x) + abs(g2.y) ? g1 : g2;
       float v = s / uPicH;
-      vec3 pic = textureGrad(uWalls, vec2(u, v), vec2(gu.x, dFdx(v)), vec2(gu.y, dFdy(v))).rgb;
-      if (uHasWalls2 > 0.5 && abs(floor(u)) > 0.5)   // (every copy but the first: the second picture, if there is one)
-        pic = textureGrad(uWalls2, vec2(u, v), vec2(gu.x, dFdx(v)), vec2(gu.y, dFdy(v))).rgb;
+      // (the mirroring done here, not by the graphics card: some cards draw a dotted line where a mirrored picture folds
+      //  back on itself. Each copy reads the picture from just inside its edges, so the fold is always clean)
+      float f = mod(u, 2.0), x = f < 1.0 ? f : 2.0 - f;
+      vec2 uv = vec2(EDGE + x * (1.0 - 2.0 * EDGE), EDGE + clamp(v, 0.0, 1.0) * (1.0 - 2.0 * EDGE));
+      vec2 gx = vec2(gu.x, dFdx(v)) * (1.0 - 2.0 * EDGE), gy = vec2(gu.y, dFdy(v)) * (1.0 - 2.0 * EDGE);
+      vec3 pic = textureGrad(uWalls, uv, gx, gy).rgb;
+      if (uHasWalls2 > 0.5) {   // (every copy but the first: the second picture, if there is one)
+        vec3 pic2 = textureGrad(uWalls2, uv, gx, gy).rgb;
+        pic = mix(pic, pic2, step(0.5, abs(floor(u))));
+      }
       col = mix(col, pic, (1.0 - smoothstep(uWallTop * 0.8, uWallTop, s)) * step(v, 1.0));
     }
     // the dome picture, closing the top
@@ -188,9 +197,9 @@ export function makeHoloDome({ radius = 11, wall = 2.4, rise = 5, small = false 
     if (key === want) return;
     want = key;
     const swap = (slot, flag, t) => { if (U[slot].value !== blank) U[slot].value.dispose(); U[slot].value = t || blank; U[flag].value = t ? 1 : 0; };
-    if (walls) load(walls, t => { if (want !== key) { t.dispose(); return; } t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; swap('uWalls', 'uHasWalls', t); fit(); });
+    if (walls) load(walls, t => { if (want !== key) { t.dispose(); return; } t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; swap('uWalls', 'uHasWalls', t); fit(); });
     else swap('uWalls', 'uHasWalls', null);
-    if (walls && walls2) load(walls2, t => { if (want !== key) { t.dispose(); return; } t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; swap('uWalls2', 'uHasWalls2', t); });
+    if (walls && walls2) load(walls2, t => { if (want !== key) { t.dispose(); return; } t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; swap('uWalls2', 'uHasWalls2', t); });
     else swap('uWalls2', 'uHasWalls2', null);
     if (top) load(top, t => { if (want !== key) { t.dispose(); return; } t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; swap('uDome', 'uHasDome', t); });
     else swap('uDome', 'uHasDome', null);

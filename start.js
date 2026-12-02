@@ -4,22 +4,28 @@
 // room while it loads; then the cover fades and the gallery shows,
 // with the name box over it. Type your name (or keep the saved one) and press Enter or ✓ to step in.
 // ?room=game opens the Game Room instead, ?room=maker the Maker and ?room=scene the Scene Room (that's where the gallery's
-// three portals take you, and each one's own portal brings you back).
+// three portals take you, and each one's own portal brings you back). ?room=pool opens the billiard room (the 8 ball
+// button on the gallery's left wall swaps you there and back: swap.js). Coming in by a swap, the cover is plain white
+// (the flash you left through) with no snow, and you step straight in without the name box.
 // =====================================================================
 const ROOMS = {
   gallery: { name: 'Doodle Gallery', file: './studio/studio.js' },
   game:    { name: 'Game Room', file: './game/games.js' },
   maker:   { name: 'Maker', file: './maker/maker.js' },
-  scene:   { name: 'Scene Room', file: './maker/scene.js' }
+  scene:   { name: 'Scene Room', file: './maker/scene.js' },
+  pool:    { name: 'Billiard Room', file: './pool/billiard.js' }
 };
 const asked = new URLSearchParams(location.search).get('room');
 const room = ROOMS[asked] ? asked : 'gallery';
+import { peekSwap } from './swap.js';
+const swapping = peekSwap(room);
 
 const cover = document.getElementById('cover');
 const loadFlake = document.getElementById('loadFlake');
 const nameBox = document.getElementById('nameBox');
 const nameInput = document.getElementById('nameInput');
 const nameTitle = document.getElementById('nameTitle');
+if (swapping) { cover.style.background = '#fff'; cover.style.transition = 'opacity 0.6s ease-out'; }   // (the white flash carries on)
 
 // ---------- The name box: a saved name is filled in, so it's one press to come in ----------
 let saved = '';
@@ -55,7 +61,8 @@ function sprite(r, blur, crystal) {   // (one flake, drawn once: shaded soft rou
   return c;
 }
 const SPRITES = { far: sprite(1.2, 0.6), mid: sprite(2.4, 1.2), near: sprite(5, 6), crystal: sprite(9, 0, true) };
-let flakes = [], snowW = 0, snowH = 0, wind = 0, snowLast = performance.now(), snowing = true;
+let flakes = [], snowW = 0, snowH = 0, wind = 0, snowLast = performance.now(), snowing = !swapping;
+if (swapping) snow.style.display = 'none';
 function sizeSnow() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   snowW = snow.width = Math.round(innerWidth * dpr); snowH = snow.height = Math.round(innerHeight * dpr);
@@ -100,6 +107,7 @@ window.addEventListener('room-ready', () => {
   loadFlake.classList.remove('on');
   cover.classList.add('gone');
   setTimeout(() => { cover.style.display = 'none'; snowing = false; }, 1400);   // (the snow stops once it's faded)
+  if (swapping && saved) { document.getElementById('enter').click(); return; }   // (swapped in: straight in, no name box)
   nameBox.classList.add('show');
   if (!('ontouchstart' in window)) { nameInput.focus(); nameInput.select(); }   // (no pop-up keyboard on phones until they tap it)
 }, { once: true });

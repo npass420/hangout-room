@@ -1,6 +1,6 @@
 // =====================================================================
 // world.js — the connection to the online database, and who's online everywhere. Every page shares it.
-// It watches all the places at once (the Doodle Gallery, the Game Room, the Maker and the Scene Room) and lists everyone online,
+// It watches all the places at once (the Doodle Gallery, the Game Room, the Maker, the Scene Room and the Billiard Room) and lists everyone online,
 // each name with a little icon for where they are. The list is in the room's panel (top right; a 👥 button on phones).
 // =====================================================================
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -24,7 +24,8 @@ const PLACES = [
   { key: 'gallery', path: 'room/presence',   icon: '🎨', name: 'Doodle Gallery' },
   { key: 'game',    path: 'game/presence',   icon: '🐸', name: 'Game Room' },
   { key: 'maker',   path: 'maker/presence',  icon: '🛠', name: 'Maker' },
-  { key: 'scene',   path: 'scene/presence',  icon: '🌌', name: 'Scene Room' }
+  { key: 'scene',   path: 'scene/presence',  icon: '🌌', name: 'Scene Room' },
+  { key: 'pool',    path: 'pool/presence',   icon: '🎱', name: 'Billiard Room' }
 ];
 const COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#3949ab', '#8e24aa'];   // the rooms' rainbow name colors
 function doing(key, p) {   // a few words on what they're up to, where the room says

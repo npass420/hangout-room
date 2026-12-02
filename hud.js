@@ -5,6 +5,9 @@
 //     👥 top right: who's here, in every room (world.js keeps the count on the button)
 //   the room's title and its instructions at the top show when they change (entering, sitting down, standing up),
 //   then fade away after a few seconds.
+//   Right-click anywhere closes whatever's open: the chat, the menu, who's here, and (through the 'close-panels' event)
+//   each room's own cards: the ⌨ instructions, the 🌌 holodeck window, saved builds, an "are you sure?" (as a no).
+//   (The right-click menu itself never shows: index.html blocks it on every page.)
 // setupHud() once per room.
 
 const TITLE_TIME = 4000;  // how long the title and instructions show before fading (ms)
@@ -35,6 +38,14 @@ export function setupHud() {
   });
   toggle('menuBtn', 'menuOpen');
   toggle('whoBtn', 'whoOpen');
+
+  // right-click: close everything that's open (each room closes its own cards when it hears 'close-panels')
+  document.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    document.body.classList.remove('chatOpen', 'menuOpen', 'whoOpen');
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    window.dispatchEvent(new Event('close-panels'));
+  });
 
   // the title and instructions: shown when their words change, then faded
   const ui = document.getElementById('ui');

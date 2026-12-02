@@ -20,6 +20,13 @@ export const OBJECTS = {
     'Othello game (plays itself)': 'othellodisc.js',
     'Portal frame (3x close-up)': 'portalframe.js'
   },
+  'Billiard Room': {
+    'Pool table (black and red)': 'pooltable.js',
+    'Pool set (balls, cue, triangle, chalk)': 'poolset.js',
+    'Silk lantern (sways)': 'silklantern.js',
+    'Cue rack': 'cuerack.js',
+    '8 ball button (3x close-up)': 'swapbutton.js'
+  },
   'Rooms': {
     'Holodeck dome (small, forms by itself)': 'holodome.js'
   }

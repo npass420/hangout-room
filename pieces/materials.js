@@ -5,13 +5,18 @@
 //   LIST        folders of material names (what the Workshop's loader shows)
 //   make(name)  a new material by that name (its pictures fill in as they load)
 // Pictures sit in pieces/textures (or with the room that already has them).
+// The billiard room's materials are Nate's Kindroid tiles (walnut, pressed tin, mahogany burl, billiard cloth, black
+// leather, brushed brass, maple, mother of pearl, straight mahogany, damask; logged in billiards-note.md). Ebony is
+// still drawn in code. The lacquers are plain colors under a deep clear coat.
 // =====================================================================================================================
 import * as THREE from 'three';
 
 export const LIST = {
   'Stone': ['White marble, gold veins', 'Black marble, gold veins', 'Porcelain, gold kintsugi'],
   'Metal': ['Gold, polished'],
-  'Fabric': ['Velvet, black stardust']
+  'Fabric': ['Velvet, black stardust'],
+  'Billiards': ['Billiard cloth, red', 'Billiard cloth, green', 'Lacquer, piano black', 'Lacquer, red', 'Mahogany, polished', 'Mahogany burl', 'Brass, old', 'Leather, black', 'Mother of pearl', 'Maple, satin', 'Ebony',
+    'Walnut planks', 'Damask, oxblood', 'Pressed tin, bronze']
 };
 
 const loader = new THREE.TextureLoader();
@@ -26,6 +31,41 @@ function picture(file, color = true) {   // (each picture loaded once, shared by
   }
   return cache[file];
 }
+
+// ---------- Pictures drawn in code (the billiard room's stand-ins), each drawn once and shared ----------
+function drawn(key, w, h, draw, color = true) {
+  if (!cache[key]) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    cache[key] = t;
+  }
+  return cache[key];
+}
+function seeded(seed) { let a = seed >>> 0; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
+// wood grain running along the picture (it repeats seamlessly both ways): base color, streak color, how busy
+function grain(g, w, h, base, streak, busy, seed) {
+  const r = seeded(seed), img = g.createImageData(w, h), d = img.data;
+  const waves = Array.from({ length: 6 }, () => ({ k: 1 + Math.floor(r() * 3), a: r() * 6.28, amp: (0.5 + r()) * 0.012 }));
+  const lines = Array.from({ length: busy }, () => ({ k: 3 + Math.floor(r() * 40), a: r() * 6.28, s: 0.3 + r() * 0.7 }));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let v = y / h;
+    for (const wv of waves) v += Math.sin(x / w * 6.2832 * wv.k + wv.a) * wv.amp;
+    let t = 0;
+    for (const l of lines) t += Math.pow(0.5 + 0.5 * Math.sin(v * 6.2832 * l.k + l.a), 6) * l.s;
+    t = Math.min(1, t / (busy * 0.18)) * 0.8 + ((x * 7 + y * 13) % 5) / 25;
+    const i = (y * w + x) * 4;
+    for (let c = 0; c < 3; c++) d[i + c] = base[c] + (streak[c] - base[c]) * t;
+    d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+}
+const WOOD = {
+  ebony: () => drawn('ebony', 512, 128, (g, w, h) => grain(g, w, h, [26, 18, 15], [10, 7, 6], 20, 9))
+};
 
 export function make(name) {
   switch (name) {
@@ -93,6 +133,69 @@ export function make(name) {
       m.customProgramCacheKey = () => 'velvet-stardust-2';
       return m;
     }
+    case 'Billiard cloth, red':     // (the table's cloth: your green cloth tile's weave, dyed deep red; a soft nap)
+    case 'Billiard cloth, green':   // (your green cloth tile)
+      return new THREE.MeshPhysicalMaterial({ map: picture(name.endsWith('red') ? 'textures/cloth_red.jpg' : 'textures/cloth_green.jpg'),
+        roughness: 0.92, sheen: 0.7, sheenRoughness: 0.6, sheenColor: new THREE.Color(name.endsWith('red') ? 0xb0303a : 0x3f9a68) });
+    case 'Lacquer, piano black':   // (deep glossy black, sleek: the table's rails and body)
+      return new THREE.MeshPhysicalMaterial({ color: 0x060606, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 });
+    case 'Lacquer, red':           // (deep glossy red: the table's accent line, the cue forearms)
+      return new THREE.MeshPhysicalMaterial({ color: 0x780a12, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 });
+    case 'Mahogany, polished':   // (your straight grain mahogany tile under a thick glossy lacquer: the wall paneling and baseboards; grain runs along u)
+      return new THREE.MeshPhysicalMaterial({ map: picture('textures/mahogany_straight.jpg'), roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.07 });
+    case 'Maple, satin':   // (your pale maple tile: the cue shafts, a satin finish)
+      return new THREE.MeshPhysicalMaterial({ map: picture('textures/maple.jpg'), roughness: 0.38, clearcoat: 0.4, clearcoatRoughness: 0.2 });
+    case 'Ebony':   // (near black, a high polish)
+      return new THREE.MeshPhysicalMaterial({ map: WOOD.ebony(), roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 });
+    case 'Brass, old':   // (your brushed brass tile, its brush lines and all)
+      return new THREE.MeshPhysicalMaterial({ map: picture('textures/brass_brushed.jpg'), color: new THREE.Color(1.25, 1.15, 1.0), metalness: 1, roughness: 0.3 });
+    case 'Leather, black':   // (your black leather tile: pebbled, a low satin shine)
+      return new THREE.MeshPhysicalMaterial({ map: picture('textures/leather_black.jpg'), bumpMap: picture('textures/leather_black_bump.jpg', false), bumpScale: 1.5,
+        roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color(0x3a332e), sheenRoughness: 0.5 });
+    case 'Mother of pearl':   // (your mother of pearl tile: rainbow nacre that shifts a little as you move)
+      return new THREE.MeshPhysicalMaterial({ map: picture('textures/pearl.jpg'), roughness: 0.15, iridescence: 0.5, iridescenceIOR: 1.5,
+        emissive: 0xffffff, emissiveMap: picture('textures/pearl.jpg'), emissiveIntensity: 0.25 });
+    case 'Walnut planks': {   // (the floor: your walnut tile cut into long planks, each a different stretch of it, a little lighter or darker, fine dark seams; 1 picture = 2.4 m square)
+      if (!cache.walnutPlanks) {
+        const c = document.createElement('canvas'); c.width = c.height = 2048;
+        const g = c.getContext('2d'); g.fillStyle = '#2a1a10'; g.fillRect(0, 0, 2048, 2048);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+        cache.walnutPlanks = t;
+        const img = new Image();
+        img.onload = () => {
+          const r = seeded(21), rows = 13, ph = 2048 / rows, src = img.width, srcH = src * 0.36;   // (a plank is about a third of the tile across)
+          for (let row = 0; row < rows; row++) {
+            let x = -r() * 2048;
+            while (x < 2048) {
+              const len = 2048 * (0.4 + r() * 0.4), tone = 0.8 + r() * 0.32, sy = r() * (src - srcH), flip = r() < 0.5;
+              for (const shift of [0, 2048]) {   // (drawn twice, so a plank running off the edge comes in on the other side)
+                g.save(); g.beginPath(); g.rect(x - shift, row * ph, len, ph); g.clip();
+                g.filter = `brightness(${tone})`;
+                g.translate(x - shift + (flip ? len : 0), row * ph); g.scale(flip ? -1 : 1, 1);
+                g.drawImage(img, 0, sy, src, srcH, 0, 0, len, ph);
+                g.restore();
+              }
+              g.fillStyle = 'rgba(10,5,2,0.9)'; g.fillRect(((x % 2048) + 2048) % 2048, row * ph, 3, ph);   // (the end joint)
+              x += len;
+            }
+            g.fillStyle = 'rgba(10,5,2,0.9)'; g.fillRect(0, row * ph, 2048, 3);                      // (the long seam)
+          }
+          t.needsUpdate = true;
+        };
+        img.src = new URL('textures/wood_walnut.jpg', import.meta.url).href;
+      }
+      return new THREE.MeshPhysicalMaterial({ map: cache.walnutPlanks, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.25 });
+    }
+    case 'Mahogany burl':   // (your swirling mahogany tile: for the raised wall panels, under a deep gloss)
+      return new THREE.MeshPhysicalMaterial({ map: picture('textures/mahogany_burl.jpg'), roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.06 });
+    case 'Damask, oxblood':   // (the upper walls: your oxblood damask tile, a soft satin sheen; 1 picture = 0.75 m square)
+      return new THREE.MeshPhysicalMaterial({ map: picture('textures/damask_oxblood.jpg'), roughness: 0.7, sheen: 0.6, sheenRoughness: 0.45, sheenColor: new THREE.Color(0x9a3a40) });
+    case 'Pressed tin, bronze':   // (the ceiling: your pressed tin tile, dark bronze with worn copper, its raised pattern standing out; 1 picture = 0.6 m)
+      return new THREE.MeshPhysicalMaterial({
+        map: picture('textures/tin_bronze.jpg'), bumpMap: picture('textures/tin_bronze_bump.jpg', false), bumpScale: 4,
+        metalness: 0.6, roughness: 0.45
+      });
     case 'Gold, polished':
       return new THREE.MeshPhysicalMaterial({ color: 0xe6b450, metalness: 1, roughness: 0.18 });
   }
