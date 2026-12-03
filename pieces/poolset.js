@@ -45,7 +45,7 @@ function ballPicture(n) {
 const ballGeo = new THREE.SphereGeometry(BALL_R, 48, 32);
 export function ball(n) {
   const m = new THREE.Mesh(ballGeo, new THREE.MeshPhysicalMaterial({
-    map: ballPicture(n), roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.025, ior: 1.55, specularIntensity: 0.8
+    map: ballPicture(n), roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 0.5, envMapIntensity: 0.55
   }));
   m.castShadow = true;
   m.userData.ball = n;

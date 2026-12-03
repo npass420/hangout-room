@@ -50,7 +50,7 @@ const target = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight
 const composer = new EffectComposer(renderer, target);
 composer.addPass(new RenderPass(scene, camera));
 const GLOW_RES = PHONE ? 0.5 : 1;
-const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth * GLOW_RES, window.innerHeight * GLOW_RES), 0.55, 0.5, 1.0);
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth * GLOW_RES, window.innerHeight * GLOW_RES), 0.55, 0.5, 1.6);   // (only things lit from inside bloom: the lanterns, the lamp shades; not the balls' shine)
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -543,7 +543,7 @@ window.addEventListener('pointerup', e => {
   const p = pickUnder(e);
   if (!p) return;
   if (p.swap) swapBack();
-  else if (p.floor && PHONE) walkTo(p.floor.x, p.floor.z);   // (tap to walk on phones only; on a computer it's W A S D)
+  else if (p.floor && e.pointerType === 'touch') walkTo(p.floor.x, p.floor.z);   // (tap to walk with a finger only; with a mouse it's W A S D)
 });
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;

@@ -1052,7 +1052,7 @@ window.addEventListener('pointerup', e => {
   else if (p.lightSwitch) nextNeon();
   else if (p.poolSwap) swapToPool();
   else if (p.portalFrame) goRoom(p.portalFrame);
-  else if (p.floor && PHONE) walkTo(p.floor.x, p.floor.z);   // (tap to walk on phones only; on a computer it's W A S D)
+  else if (p.floor && e.pointerType === 'touch') walkTo(p.floor.x, p.floor.z);   // (tap to walk with a finger only; with a mouse it's W A S D)
 });
 
 // ---------- Window resize ----------

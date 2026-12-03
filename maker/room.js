@@ -257,7 +257,7 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   let exitShown = false;
   const exitBtn = document.createElement('button');
   exitBtn.id = 'exitBtn'; exitBtn.className = 'corner'; exitBtn.title = 'Way out'; exitBtn.textContent = '🌀';
-  exitBtn.style.cssText = `left: 16px; bottom: ${bench ? 172 : 120}px; font-size: 19px; display: none;`;
+  exitBtn.style.cssText = `left: 16px; bottom: ${makeBench ? 172 : 120}px; font-size: 19px; display: none;`;
   document.body.appendChild(exitBtn);
   function showExit(on) {
     exitShown = on;
@@ -720,7 +720,7 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
     const p = pickUnder(hits);
     if (!p) return;
     if (p.portalFrame) goGallery();
-    else if (p.floor && PHONE) walkTo(p.floor.x, p.floor.z);   // (tap to walk on phones only; on a computer it's W A S D)
+    else if (p.floor && e.pointerType === 'touch') walkTo(p.floor.x, p.floor.z);   // (tap to walk with a finger only; with a mouse it's W A S D)
   });
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;

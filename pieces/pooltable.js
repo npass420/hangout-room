@@ -30,7 +30,7 @@ const RAIL_DEEP = 0.11;            // the rail's thickness
 const X = L / 2 + CUSH, Z = W / 2 + CUSH;   // the cloth's edge (the back of the cushions)
 const OX = X + RAIL, OZ = Z + RAIL;         // the table's outside edge
 const CORNER_R = 0.062, CORNER_IN = 0.026;  // corner pocket holes: their size, and how far in from the cloth's corner
-const SIDE_R = 0.066, SIDE_IN = 0.006;      // side pocket holes
+const SIDE_R = 0.064, SIDE_IN = -0.012;     // side pocket holes (set back behind the cushion line, so the cloth's edge runs straight across the mouth)
 
 export const TABLE = {
   L, W, BED, NOSE, CUSH, OX, OZ,
@@ -127,8 +127,8 @@ export function table() {
   g.add(slate);
 
   // the cushions
-  const CJ = 0.05, SJ = -0.012;   // (corner jaws: the back runs on toward the corner; side jaws: the back stops short, so the throat opens)
-  const cm = 0.082, sm = 0.068;   // (where the noses stop: from the corners, and from the side pockets' middles)
+  const CJ = 0.05, SJ = 0.006;    // (jaws: each cushion's back runs on a little past its nose toward the pocket, so the mouth narrows into the throat)
+  const cm = 0.082, sm = 0.07;    // (where the noses stop: from the corners, and from the side pockets' middles)
   const strips = [
     cushion('x', -Z, 1, -L / 2 + cm, -sm, CJ, SJ), cushion('x', -Z, 1, sm, L / 2 - cm, SJ, CJ),
     cushion('x', Z, -1, -L / 2 + cm, -sm, CJ, SJ), cushion('x', Z, -1, sm, L / 2 - cm, SJ, CJ),

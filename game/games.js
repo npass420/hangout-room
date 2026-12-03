@@ -744,7 +744,7 @@ window.addEventListener('pointerup', e => {
   const p = pickUnder(e);
   if (!p) return;
   if (p.portalFrame) { goGallery(); return; }
-  if (p.floor && PHONE) {   // (tap to walk on phones only; on a computer it's W A S D) a second tap close by and soon after: run there instead
+  if (p.floor && e.pointerType === 'touch') {   // (tap to walk with a finger only; with a mouse it's W A S D) a second tap close by and soon after: run there instead
     const again = performance.now() - lastTap.t < 400 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40;
     walkTo(p.floor.x, p.floor.z, again);
     lastTap = { t: again ? 0 : performance.now(), x: e.clientX, y: e.clientY };
