@@ -487,10 +487,10 @@ function enterRoom() {
 document.getElementById('enter').addEventListener('click', enterRoom);
 nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom(); });
 
-// ---------- Walking around: drag to look, W A S D / arrow keys to walk (phones: tap the floor to walk there) ----------
+// ---------- Walking around: right-drag to look, W A S D / arrow keys to walk (phones: tap the floor to walk there) ----------
 const hint = document.getElementById('hint');
 const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk, double tap to run · ⤒ to jump'
-                        : 'Drag to look · W A S D to walk · Space to jump · Shift to sprint';
+                        : 'Right-drag to look · W A S D to walk · Space to jump · Shift to sprint';
 hint.textContent = HINT_WALK;
 const me = { x: (Math.random() - 0.5) * 2.4, z: HZ - 1.6, tx: null, tz: null, phase: 0, moving: 0,   // you start a step out from the back wall
   run: false, air: 0, vy: 0, land: 0 };
@@ -584,7 +584,7 @@ keysCss.textContent = `
 document.head.appendChild(keysCss);
 const KEYS = [
   ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'],
-    ['Drag', 'Look around'], ['Space', 'Jump'], ['Shift', 'Sprint'], ['R', 'Look straight ahead again'], ['Scroll', 'Zoom'],
+    ['Right-drag', 'Look around'], ['Space', 'Jump'], ['Shift', 'Sprint'], ['R', 'Look straight ahead again'], ['Scroll', 'Zoom'],
     ['Portal (back wall)', 'Click it to go back to the Doodle Gallery']]],
   ['Building (🧱 button)', [['W A S D', 'Float about'], ['Space / C', 'Float up / down'], ['Shift', 'Faster'],
     ['Click a cushion', 'Pick that square'], ['Arrow keys', 'Hop the picked square one over (up is away from you); you float along'],
@@ -701,11 +701,11 @@ const touchPts = new Map();
 let pinchDist = 0;
 function pinchSpread() { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }
 canvas.addEventListener('pointerdown', e => {
-  if (e.button === 2) return;   // (right-click only closes what's open: hud.js)
+  if (e.button === 1) return;   // (right-drag turns the view; a right-click alone closes what's open: hud.js)
   if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
   touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2) { pinchDist = pinchSpread(); down = null; return; }   // a pinch, not a tap
-  down = { x: e.clientX, y: e.clientY };
+  down = { x: e.clientX, y: e.clientY, look: e.button === 2 || e.pointerType === 'touch', act: e.button === 0 };   // (right-drag turns the view, left clicks; a finger does both)
   lastX = e.clientX; lastY = e.clientY;
 });
 function endTouch(e) { touchPts.delete(e.pointerId); if (touchPts.size < 2) pinchDist = 0; }
@@ -718,7 +718,7 @@ window.addEventListener('pointermove', e => {
     pinchDist = d;
     return;
   }
-  if (down) {   // drag to look around: the view follows the mouse (drag right to turn right, up to look up)
+  if (down && down.look) {   // right-drag to look around: the view follows the mouse (drag right to turn right, up to look up)
     const k = 0.004 * (camera.fov / BASE_FOV);   // slower when zoomed in
     yaw -= (e.clientX - lastX) * k;
     pitch = Math.max(-1.2, Math.min(1.2, pitch - (e.clientY - lastY) * k));
@@ -726,12 +726,12 @@ window.addEventListener('pointermove', e => {
   lastX = e.clientX; lastY = e.clientY;
   if (!down && e.target === canvas && !PHONE) {   // show where a click would take you
     const p = pickUnder(e);
-    canvas.style.cursor = builder.cursor || (p && !p.floor ? 'pointer' : 'grab');   // (the floor's only clickable on phones)
+    canvas.style.cursor = builder.cursor || (p && !p.floor ? 'pointer' : 'default');   // (the floor's only clickable on phones)
   }
 });
 let lastTap = { t: 0, x: 0, y: 0 };
 window.addEventListener('pointerup', e => {
-  const wasTap = down && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
+  const wasTap = down && down.act && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
   down = null;
   endTouch(e);
   if (!wasTap || !S.myName) return;

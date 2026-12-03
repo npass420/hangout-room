@@ -4,19 +4,21 @@
 // The physics is pool/physics.js; this file is everything you see and touch:
 //   Starting   click the table: pick Practice (on your own, re-rack any time) or Two players (taking turns on this
 //              screen). ✕ (or Esc) leaves the table and you're standing beside it again.
-//   Aiming     drag on the table to turn your aim (in the overhead view the aim follows the pointer); ← → for fine
-//              aim (hold Shift for finer still).
+//   Camera     free cam: right-drag circles the table, Shift + right-drag slides it, scroll zooms.
+//   Aiming     each turn (the first too) starts in aiming: a close camera behind the cue ball, held still, and the
+//              cue follows the pointer across the table; click to set it and you're back in free cam. 🎯 (1) aims again.
+//              Right-drag swings the aiming camera round the ball. ← → fine aim (Shift finer). ⬆ (2) overhead.
+//   Ball in hand   drag the cue ball where you want it (behind the line on the break), or just shoot from where it is.
 //   Spin       the cue ball picture (bottom right): click where the tip should meet the ball, or I J K L; the dot
 //              shows it. High is follow, low is draw, left and right are side.
 //   Jump       W and S raise and lower the cue's butt (the ▲ ▼ by the spin picture). Raised and struck down,
 //              the cue ball jumps; raised with side, it curves (massé).
-//   Power      the stroke: press on the power bar (right) or hold Space, pull back (move down), then push forward
-//              (move up) past where you started: the shot goes with however far you pulled back. Let go without
-//              pushing to cancel.
+//   Power      press on the power bar (right): the mouse locks to it; pull down for more, push up for less, let go
+//              and it stays there (↑ ↓ keys too). SHOOT (above the bar) takes the shot.
+//   Views      (the 🎯 and ⬆ toggles above; free cam otherwise)
 //   Lines      3D aim lines worked out by the real physics: the cue ball's path to whatever it meets first, a ghost
 //              ball where it will touch, the object ball's path, and where the cue ball goes after: each line up to
 //              its first cushion. They bend with spin and lift with jumps.
-//   Views      🎯 behind the cue, ⬆ overhead, 👁 free (drag to look round the table, scroll to zoom). 1 2 3.
 //   Rules      8-ball: break, open table, solids and stripes, fouls (scratch, wrong ball first, no ball hit, no
 //              cushion after the hit), ball in hand anywhere after a foul (behind the line on the break), and call
 //              the pocket for the 8 (click a pocket ring). Big glowing pop-ups say what happened.
@@ -139,6 +141,10 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
       background: rgba(20,16,12,0.8); box-shadow: inset 0 0 0 1px rgba(201,162,39,0.6); touch-action: none; cursor: ns-resize; overflow: hidden; }
     #poolPower .fill { position: absolute; left: 0; right: 0; top: 0; height: 0%; background: linear-gradient(#ffd36a, #ff5a2a); opacity: 0.9; }
     #poolPower .lab { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 11px; color: #f3e6cf; pointer-events: none; }
+    #poolShoot { position: fixed; right: 10px; top: calc(50% - 130px - 72px); z-index: 16; width: 62px; height: 62px; border-radius: 50%; border: none;
+      cursor: pointer; font: 800 12px Georgia, serif; letter-spacing: 0.06em; color: #2a1c10; background: radial-gradient(circle at 40% 35%, #ffe7a8, #ffb347 60%, #e0701a);
+      box-shadow: 0 0 14px rgba(255,140,40,0.7), inset 0 0 0 2px rgba(120,60,10,0.5); margin: 0; }
+    #poolShoot:active { transform: scale(0.95); }
     #poolSpinWrap { position: fixed; right: 18px; bottom: 82px; z-index: 16; display: flex; flex-direction: column; align-items: center; gap: 6px;
       padding: 8px; border-radius: 16px; background: rgba(20,16,12,0.8); box-shadow: inset 0 0 0 1px rgba(201,162,39,0.6); }
     #poolSpin { width: 92px; height: 92px; border-radius: 50%; position: relative; cursor: crosshair; touch-action: none;
@@ -165,14 +171,14 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
   const ui = document.createElement('div'); ui.id = 'poolUI';
   ui.innerHTML = `
     <div id="poolBar">
-      <button data-view="cue" title="Behind the cue (1)">🎯</button>
-      <button data-view="top" title="Overhead (2)">⬆</button>
-      <button data-view="free" title="Free look (3)">👁</button>
+      <button data-view="aim" title="Aim: lock the view behind the cue and zoom in (1); again to go back to free look">🎯</button>
+      <button data-view="top" title="Overhead (2); again to go back to free look">⬆</button>
       <button id="poolRerack" title="Re-rack">↻</button>
       <button id="poolLeave" title="Leave the table (Esc)">✕</button>
     </div>
     <div id="poolInfo"></div>
-    <div id="poolPower"><div class="fill"></div><div class="lab">PULL</div></div>
+    <button id="poolShoot" title="Shoot">SHOOT</button>
+    <div id="poolPower" title="Press and pull down for more power, up for less; let go and it stays"><div class="fill"></div><div class="lab">50%</div></div>
     <div id="poolSpinWrap">
       <div id="poolSpin"><div class="ring"></div><div class="dot"></div></div>
       <div id="poolElev"><button id="poolDown" title="Lower the cue (S)">▼</button><span id="poolElevVal">0°</span><button id="poolUp" title="Raise the cue (W)">▲</button></div>
@@ -181,7 +187,7 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
   const pop = document.createElement('div'); pop.id = 'poolPop'; document.body.appendChild(pop);
   const menu = document.createElement('div'); menu.id = 'poolMenu'; document.body.appendChild(menu);
   const $ = id => document.getElementById(id);
-  const info = $('poolInfo'), powerBar = $('poolPower'), powerFill = powerBar.querySelector('.fill'), spinPad = $('poolSpin'), spinDot = spinPad.querySelector('.dot');
+  const info = $('poolInfo'), powerBar = $('poolPower'), powerFill = powerBar.querySelector('.fill'), powerLab = powerBar.querySelector('.lab'), spinPad = $('poolSpin'), spinDot = spinPad.querySelector('.dot');
   let popTimer = 0;
   function popUp(text, sub = '', secs = 1.8) {
     pop.innerHTML = text + (sub ? `<small>${sub}</small>` : '');
@@ -191,9 +197,8 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
 
   // ---------- The shot being set up ----------
   const shot = { angle: 0, elevation: 0, side: 0, height: 0, power: 0.45 };
-  let stroke = null;      // { y0, pull, max } while pulling back
-  let view = 'cue', camT = 0;
-  let free = { yaw: -0.6, pitch: 0.75, dist: 3.2 };
+  let view = 'free', camT = 0, aimZoom = 1, aimCam = 0, aimDir = 0, wasReady = false;   // (aimCam: the aim camera swung round the cue ball; aimDir: the way it faces, fixed while you aim)
+  let free = { yaw: -0.6, pitch: 0.75, dist: 3.2, x: 0, z: 0 };   // (x, z: the spot it circles; right-drag slides it)
   const cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
   let dirty = true;       // (aim lines need working out again)
   function drawSpin() {
@@ -245,7 +250,9 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
       if (game.mode === 'watch') html = '👁 Watching · ' + html;
     }
     if (game.thinking) html += '<br>The computer is lining up its shot…';
-    else if (game.inHand && !game.shooting && myTurn()) html += `<br>Ball in hand${game.inHand === 'kitchen' ? ' (behind the line)' : ''}: drag the cue ball, click to set it`;
+    else if (view === 'aim' && myTurn() && !game.shooting && !game.over) html += `<br>Aiming: move to aim${game.inHand ? ', drag the cue ball to move it' : ''} · click to set`;
+    else if (game.inHand && !game.shooting && myTurn()) html += `<br>Ball in hand${game.inHand === 'kitchen' ? ' (behind the line)' : ''}: drag the cue ball to move it, or just shoot · 🎯 to aim again`;
+    else if (myTurn() && !game.shooting && !game.over && !needCall() && game.mode !== 'watch') html += '<br>🎯 to aim again · set the power · SHOOT';
     else if (!game.shooting && needCall()) html += `<br>${game.called < 0 ? 'Call the 8: click a pocket ring' : 'Pocket called · click another ring to change'}`;
     info.innerHTML = html;
   }
@@ -431,6 +438,7 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     game.called = s.called != null ? s.called : game.called;
     game.log.called = game.called;
     Object.assign(shot, { angle: s.angle, elevation: s.elevation || 0, side: s.side || 0, height: s.height || 0, power: s.power });
+    setPower(shot.power);   // (the bar shows the shot that went)
     const r = pool.strike({ angle: s.angle, power: cueSpeed(s.power), elevation: s.elevation || 0, side: s.side || 0, height: s.height || 0 });
     if (r.miscue) popUp('MISCUE', 'too far off center');
     game.shooting = true; game.inHand = null;
@@ -441,8 +449,7 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     drawSpin(); drawInfo();
   }
   function shoot(power) {   // (your stroke)
-    if (game.shooting || game.inHand || game.over || !myTurn()) return;
-    if (needCall() && game.called < 0) { popUp('CALL THE 8', 'click a pocket ring first'); return; }
+    if (game.shooting || game.over || !myTurn()) return;
     const s = { angle: shot.angle, power, elevation: shot.elevation, side: shot.side, height: shot.height, called: game.called };
     if (game.mode === 'online') { const msg = { kind: 'shot', n: game.n + 1, by: game.seat, snap: snap(), s }; net.send('shot', msg); shotArrived(msg); }
     else doShot(s);
@@ -529,7 +536,7 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
   function sendAim(t) {
     if (game.mode !== 'online' || !myTurn() || game.shooting || t - aimSent < 0.1) return;
     const b = pool.balls[0];
-    const msg = { n: game.n, a: shot.angle, e: shot.elevation, sd: shot.side, h: shot.height, p: stroke ? stroke.pull : 0, cx: b.x, cz: b.z, placed: !game.inHand };
+    const msg = { n: game.n, a: shot.angle, e: shot.elevation, sd: shot.side, h: shot.height, p: shot.power, cx: b.x, cz: b.z, placed: !game.inHand };
     const key = JSON.stringify(msg);
     if (key === aimLast) return;
     aimLast = key; aimSent = t;
@@ -574,13 +581,13 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
   function predict() {
     dirty = false;
     const c = pool.balls[0];
-    if (!game.mode || game.shooting || game.inHand || game.over || c.state !== 'rest' || !myTurn()) {
+    if (!game.mode || game.shooting || game.over || c.state !== 'rest' || !myTurn()) {
       for (const l of Object.values(lines)) l.visible = false;
       ghost.visible = false;
       return;
     }
     const sim = pool.copy();
-    const power = stroke ? Math.max(0.05, stroke.max) : shot.power;
+    const power = shot.power;
     sim.strike({ angle: shot.angle, power: 0.35 + (MAX_CUE - 0.35) * Math.pow(power, 1.35), elevation: shot.elevation, side: shot.side, height: shot.height });
     sim.events.length = 0;
     const cuePts = [[c.x, 0, c.z]], objPts = [], afterPts = [];
@@ -629,7 +636,7 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
   // ---------- The cue stick: lined up on the shot, pulled back with the stroke ----------
   function drawStick(t) {
     const c = pool.balls[0];
-    const show = game.mode && !game.shooting && !game.inHand && !game.over && c.state === 'rest' && !game.thinking && !(game.mode === 'online' && !bothSeated());
+    const show = game.mode && !game.shooting && !game.over && c.state === 'rest' && !game.thinking && !(game.mode === 'online' && !bothSeated()) && !(game.inHand && !myTurn());
     stickHolder.visible = !!show;
     if (!show) return;
     const th = shot.elevation, f = new THREE.Vector3(Math.cos(shot.angle), 0, Math.sin(shot.angle));
@@ -637,8 +644,8 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     const s = new THREE.Vector3(-f.z, 0, f.x), n = new THREE.Vector3(f.x * Math.sin(th), Math.cos(th), f.z * Math.sin(th));
     const a = shot.side * R, h = shot.height * R, cc = Math.sqrt(Math.max(0, R * R - a * a - h * h));
     const hitPt = new THREE.Vector3(c.x, Y0, c.z).addScaledVector(s, a).addScaledVector(n, h).addScaledVector(d, -cc);
-    const pull = stroke ? stroke.pull : cpuMove ? cpuPull : !myTurn() ? remotePull : 0;
-    const gap = 0.012 + (pull ? pull * 0.28 : 0.03 + Math.sin(t * 2) * 0.006);   // (pulled back with the stroke; a little idle breathing)
+    const pull = lunge ? shot.power * Math.max(0, 1 - lunge.t / 0.12) : cpuMove ? cpuPull : !myTurn() ? remotePull : shot.power;
+    const gap = 0.006 + pull * 0.26 + (lunge || cpuMove ? 0 : Math.sin(t * 2) * 0.004);   // (pulled back as far as the power; driven in on SHOOT)
     stickHolder.position.copy(hitPt).addScaledVector(d, -gap);
     stickHolder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
   }
@@ -647,19 +654,19 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
   function placeCamera(dt) {
     const c = pool.balls[0], center = new THREE.Vector3(c.x, Y0, c.z);
     const want = { pos: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
-    if (view === 'top' || (view === 'cue' && game.shooting && camT > 0.6)) {
+    if (view === 'top' || (view === 'aim' && game.shooting && camT > 0.6)) {
       const fit = Math.max(T.OX / Math.max(0.5, camera.aspect), T.OZ) / Math.tan(camera.fov * Math.PI / 360);
       if (view === 'top') { want.pos.set(0, T.BED + fit * 1.08, 0.0001); want.look.set(0, T.BED, 0); want.up.set(0, 0, -1); }
       else { const f = new THREE.Vector3(Math.cos(shot.angle), 0, Math.sin(shot.angle)); want.pos.set(-f.x * 1.6, T.BED + 1.7, -f.z * 1.6); want.look.set(f.x * 0.3, T.BED, f.z * 0.3); }
     } else if (view === 'free') {
       const cp = Math.cos(free.pitch);
-      want.pos.set(Math.cos(free.yaw) * cp * free.dist, T.BED + Math.sin(free.pitch) * free.dist, Math.sin(free.yaw) * cp * free.dist);
-      want.look.set(0, T.BED, 0);
+      want.pos.set(free.x + Math.cos(free.yaw) * cp * free.dist, T.BED + Math.sin(free.pitch) * free.dist, free.z + Math.sin(free.yaw) * cp * free.dist);
+      want.look.set(free.x, T.BED, free.z);
     } else {
-      const f = new THREE.Vector3(Math.cos(shot.angle), 0, Math.sin(shot.angle));
-      const back = 0.75 + shot.elevation * 0.25, up = 0.24 + shot.elevation * 0.5;
+      const f = new THREE.Vector3(Math.cos(aimDir + aimCam), 0, Math.sin(aimDir + aimCam));   // (held still while the cue follows the pointer)
+      const back = (0.5 + shot.elevation * 0.25) * aimZoom, up = (0.15 + shot.elevation * 0.45) * aimZoom;   // (aim view: locked behind the cue, zoomed in)
       want.pos.copy(center).addScaledVector(f, -back); want.pos.y = Y0 + up;
-      want.look.copy(center).addScaledVector(f, 0.9); want.look.y = T.BED;
+      want.look.copy(center).addScaledVector(f, 0.7); want.look.y = T.BED + 0.01;
     }
     const k = Math.min(1, dt * 6);
     cam.pos.lerp(want.pos, k); cam.look.lerp(want.look, k); cam.up.lerp(want.up, k).normalize();
@@ -667,9 +674,16 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
   }
   function setView(v) {
     view = v;
+    if (v === 'aim') { aimDir = shot.angle; aimCam = 0; }
+    drawInfo();
+    if (v === 'free') {   // (free look picks up from wherever the camera is now)
+      const d = cam.pos.clone().sub(new THREE.Vector3(free.x, T.BED, free.z));
+      free.dist = Math.max(1.2, Math.min(7, d.length())); free.pitch = Math.max(0.15, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, d.y / (d.length() || 1))))));
+      free.yaw = Math.atan2(d.z, d.x);
+    }
     for (const b of ui.querySelectorAll('#poolBar button[data-view]')) b.classList.toggle('on', b.dataset.view === v);
   }
-  for (const b of ui.querySelectorAll('#poolBar button[data-view]')) b.addEventListener('click', () => { b.blur(); setView(b.dataset.view); });
+  for (const b of ui.querySelectorAll('#poolBar button[data-view]')) b.addEventListener('click', () => { b.blur(); setView(view === b.dataset.view ? 'free' : b.dataset.view); });   // (a toggle: again goes back to free look)
   $('poolLeave').addEventListener('click', e => { e.currentTarget.blur(); leave(); });
   $('poolRerack').addEventListener('click', e => {
     e.currentTarget.blur();
@@ -682,87 +696,133 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
   $('poolDown').addEventListener('click', e => { e.currentTarget.blur(); shot.elevation = Math.max(0, shot.elevation - 5 * Math.PI / 180); drawSpin(); });
 
   // ---------- Pointer and keys ----------
+  // The table: a click (no drag) on it sets the aim at that spot; dragging looks round (free view) or turns the aim
+  // (aim view, overhead). With ball in hand, drag the cue ball itself to move it.
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
   const bedPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -Y0);
+  const toNdc = e => { const r = canvas.getBoundingClientRect(); ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
   function tablePoint(e) {
-    ptr.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    toNdc(e);
     ray.setFromCamera(ptr, camera);
     const p = new THREE.Vector3();
     return ray.ray.intersectPlane(bedPlane, p) ? p : null;
   }
   function ringUnder(e) {
-    ptr.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    toNdc(e);
     ray.setFromCamera(ptr, camera);
     const hit = ray.intersectObjects(rings.filter(r => r.visible))[0];
     return hit ? hit.object.userData.pocketRing : -1;
   }
+  function onCueBall(e) {   // (is the pointer on the cue ball, give or take a little)
+    const b = pool.balls[0], v = new THREE.Vector3(b.x, Y0, b.z).project(camera);
+    const r = canvas.getBoundingClientRect();
+    const sx = (v.x + 1) / 2 * r.width + r.left, sy = (1 - v.y) / 2 * r.height + r.top;
+    const edge = new THREE.Vector3(b.x, Y0 + R, b.z).project(camera), rad = Math.abs(edge.y - v.y) / 2 * r.height;
+    return Math.hypot(e.clientX - sx, e.clientY - sy) < Math.max(14, rad * 1.6);
+  }
   let drag = null;
+  canvas.addEventListener('contextmenu', e => e.preventDefault());   // (right-drag turns the view; no menu)
+  // Left: aiming (the cue follows the pointer; a click sets it and drops you back to free cam), dragging the cue ball
+  // with ball in hand, calling the 8. Right-drag: the camera (free: circle the table, Shift slides it; aiming: swing
+  // round the cue ball). A finger does what the left button does, and two fingers... (phones: drag with one finger
+  // circles the table in free cam).
+  const aiming = () => view === 'aim' && myTurn() && !game.shooting && !game.over && !lunge;
   canvas.addEventListener('pointerdown', e => {
-    if (!api.active || e.button === 2 || menu.classList.contains('up')) return;
-    if (needCall() && !game.shooting) {
-      const r = ringUnder(e);
-      if (r >= 0) { game.called = r; drawInfo(); return; }
-    }
-    drag = { x: e.clientX, y: e.clientY, kind: game.inHand && !game.shooting && myTurn() ? 'place' : view === 'free' || !myTurn() ? 'orbit' : 'aim' };
-    if (drag.kind === 'place') movePlace(e);
+    if (!api.active || menu.classList.contains('up') || e.button === 1) return;
+    const base = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, shift: e.shiftKey };
+    if (e.button === 2) { drag = { ...base, kind: view === 'aim' ? 'swing' : view === 'free' ? 'orbit' : 'none' }; return; }
+    if (game.inHand && !game.shooting && myTurn() && onCueBall(e)) { drag = { ...base, kind: 'place', from: { x: pool.balls[0].x, z: pool.balls[0].z } }; movePlace(e); return; }
+    drag = { ...base, kind: 'click', touch: e.pointerType === 'touch' };
   });
   window.addEventListener('pointermove', e => {
     if (!api.active) return;
-    if (stroke && stroke.mouse) strokeMove(e.clientY);
-    if (!drag) return;
+    if (!drag) {   // (aiming: the cue follows the pointer round the table)
+      if (aiming() && e.target === canvas && e.pointerType !== 'touch') aimAt(e);
+      return;
+    }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY;
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 5) drag.moved = true;
+    if (!drag.moved) return;
     if (drag.kind === 'place') movePlace(e);
-    else if (drag.kind === 'orbit') { if (view !== 'free') setView('free'); free.yaw += dx * 0.006; free.pitch = Math.max(0.15, Math.min(1.5, free.pitch + dy * 0.005)); }
-    else if (game.shooting || game.over) return;
-    else if (view === 'top') {
-      const p = tablePoint(e), c = pool.balls[0];
-      if (p) { shot.angle = Math.atan2(p.z - c.z, p.x - c.x); dirty = true; }
-    } else { shot.angle += dx * (e.shiftKey ? 0.0006 : 0.003); dirty = true; }
+    else if (drag.kind === 'orbit' && drag.shift) {   // (slide the spot the free cam circles, across the table)
+      const s = free.dist * 0.0016, cy = Math.cos(free.yaw), sy = Math.sin(free.yaw);
+      free.x = Math.max(-T.OX, Math.min(T.OX, free.x + (sy * dx - cy * dy) * s));
+      free.z = Math.max(-T.OZ, Math.min(T.OZ, free.z + (-cy * dx - sy * dy) * s));
+    }
+    else if (drag.kind === 'orbit' || (drag.kind === 'click' && drag.touch && view === 'free')) { free.yaw += dx * 0.006; free.pitch = Math.max(0.15, Math.min(1.5, free.pitch + dy * 0.005)); }
+    else if (drag.kind === 'swing') aimCam = Math.max(-1.2, Math.min(1.2, aimCam + dx * 0.004));
+    else if (drag.kind === 'click' && drag.touch && aiming()) aimAt(e);   // (a finger: drag to aim, let go to set)
   });
   window.addEventListener('pointerup', e => {
-    if (drag && drag.kind === 'place' && api.active) setPlace(e);
-    drag = null;
-    if (stroke && !stroke.key) strokeEnd();
+    const d = drag; drag = null;
+    if (!d || !api.active) return;
+    if (d.kind === 'place') { setPlace(d.from); return; }
+    if (d.kind !== 'click') return;
+    if (d.moved && !d.touch) return;
+    // a click: call a pocket (shooting the 8), or, aiming, set the aim and go back to free cam
+    if (needCall() && !game.shooting) { const r = ringUnder(e); if (r >= 0) { game.called = r; drawInfo(); return; } }
+    if (!aiming() || e.target !== canvas) return;
+    aimAt(e);
+    setView('free');
   });
+  function aimAt(e) {
+    const p = tablePoint(e), c = pool.balls[0];
+    if (p && Math.hypot(p.x - c.x, p.z - c.z) > R * 1.5) { shot.angle = Math.atan2(p.z - c.z, p.x - c.x); dirty = true; }
+  }
   canvas.addEventListener('wheel', e => {
     if (!api.active) return;
     e.preventDefault();
     if (view === 'free') free.dist = Math.max(1.2, Math.min(7, free.dist * (1 + e.deltaY * 0.001)));
+    else if (view === 'aim') aimZoom = Math.max(0.4, Math.min(1.6, aimZoom * (1 + e.deltaY * 0.001)));
   }, { passive: false });
-  // ball in hand: the cue ball follows the pointer; where it can go glows white, where it can't goes faint
+  // ball in hand: drag the cue ball where you want it (or just shoot from where it is)
   function movePlace(e) {
     const p = tablePoint(e);
     if (!p) return;
     const head = -T.L / 4;
-    let x = Math.max(-T.L / 2 + R, Math.min(game.inHand === 'kitchen' ? head : T.L / 2 - R, p.x)), z = Math.max(-T.W / 2 + R, Math.min(T.W / 2 - R, p.z));
+    const x = Math.max(-T.L / 2 + R, Math.min(game.inHand === 'kitchen' ? head : T.L / 2 - R, p.x)), z = Math.max(-T.W / 2 + R, Math.min(T.W / 2 - R, p.z));
     const b = pool.balls[0];
     b.x = x; b.z = z; b.y = 0; b.state = 'rest';
-    meshes[0].m.material.opacity = pool.freeSpot(x, z, 0) ? 1 : 0.45;
     meshes[0].m.material.transparent = true;
+    meshes[0].m.material.opacity = pool.freeSpot(x, z, 0) ? 1 : 0.4;
+    dirty = true;
   }
-  function setPlace(e) {
-    movePlace(e);
+  function setPlace(from) {
     const b = pool.balls[0];
-    if (!pool.freeSpot(b.x, b.z, 0)) { popUp('NO ROOM', 'try another spot', 1.1); return; }
     meshes[0].m.material.opacity = 1; meshes[0].m.material.transparent = false;
-    game.inHand = null;
-    aimAtNearest(); drawInfo(); dirty = true;
+    if (!pool.freeSpot(b.x, b.z, 0)) { b.x = from.x; b.z = from.z; popUp('NO ROOM', 'try another spot', 1.1); }
+    dirty = true;
   }
-  // the stroke: from the power bar, or Space with the mouse
-  function strokeStart(y, key) { if (game.shooting || game.inHand || game.over || !myTurn() || pool.balls[0].state !== 'rest') return; stroke = { y0: y, pull: 0, max: 0, key, mouse: true, ready: false }; }
-  function strokeMove(y) {
-    if (!stroke) return;
-    const pull = Math.max(0, Math.min(1, (y - stroke.y0) / 220));
-    if (pull > stroke.max) { stroke.max = pull; dirty = true; }
-    if (stroke.max > 0.04) stroke.ready = true;
-    stroke.pull = pull;
-    powerFill.style.height = (stroke.max * 100) + '%';
-    if (stroke.ready && y <= stroke.y0) { const p = stroke.max; stroke = null; powerFill.style.height = '0%'; shoot(p); }   // (pushed through: it goes)
+  // the power: press on the bar (the mouse locks to it), pull down for more, push up for less; let go and it stays.
+  // Then SHOOT.
+  let powering = null;
+  function setPower(p) { shot.power = Math.max(0.03, Math.min(1, p)); powerFill.style.height = (shot.power * 100) + '%'; powerLab.textContent = Math.round(shot.power * 100) + '%'; dirty = true; }
+  setPower(shot.power);
+  powerBar.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (!myTurn() || game.shooting) return;
+    powering = { y: e.clientY, touch: e.pointerType !== 'mouse' };
+    if (!powering.touch && powerBar.requestPointerLock) { try { powerBar.requestPointerLock(); } catch (err) {} }
+    else { try { powerBar.setPointerCapture(e.pointerId); } catch (err) {} }
+  });
+  document.addEventListener('mousemove', e => {
+    if (!powering || powering.touch) return;
+    if (document.pointerLockElement === powerBar) setPower(shot.power + e.movementY / 320);
+    else { setPower(shot.power + (e.clientY - powering.y) / 320); powering.y = e.clientY; }
+  });
+  powerBar.addEventListener('pointermove', e => { if (powering && powering.touch) { setPower(shot.power + (e.clientY - powering.y) / 260); powering.y = e.clientY; } });
+  const stopPower = () => { if (!powering) return; powering = null; if (document.pointerLockElement === powerBar) document.exitPointerLock(); };
+  window.addEventListener('pointerup', stopPower);
+  window.addEventListener('mouseup', stopPower);
+  $('poolShoot').addEventListener('click', e => { e.currentTarget.blur(); strikeNow(); });
+  let lunge = null;   // { t }: the cue driving forward into the ball, then the shot goes
+  function strikeNow() {
+    if (lunge || game.shooting || game.over || !myTurn() || pool.balls[0].state !== 'rest') return;
+    if (game.inHand && !pool.freeSpot(pool.balls[0].x, pool.balls[0].z, 0)) { popUp('NO ROOM', 'move the cue ball first', 1.2); return; }
+    if (needCall() && game.called < 0) { popUp('CALL THE 8', 'click a pocket ring first'); return; }
+    lunge = { t: 0 };
   }
-  function strokeEnd() { stroke = null; powerFill.style.height = '0%'; dirty = true; }
-  powerBar.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { powerBar.setPointerCapture(e.pointerId); } catch (err) {} strokeStart(e.clientY, false); });
-  powerBar.addEventListener('pointermove', e => { if (stroke && !stroke.key) strokeMove(e.clientY); });
   // the spin picture: where the tip meets the ball
   function setSpin(e) {
     const r = spinPad.getBoundingClientRect();
@@ -772,21 +832,21 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     drawSpin();
   }
   let spinning = false;
-  spinPad.addEventListener('pointerdown', e => { e.stopPropagation(); spinning = true; try { spinPad.setPointerCapture(e.pointerId); } catch (err) {} setSpin(e); });
+  spinPad.addEventListener('pointerdown', e => { e.stopPropagation(); if (!myTurn()) return; spinning = true; try { spinPad.setPointerCapture(e.pointerId); } catch (err) {} setSpin(e); });
   spinPad.addEventListener('pointermove', e => { if (spinning) setSpin(e); });
   spinPad.addEventListener('pointerup', () => { spinning = false; });
-  spinPad.addEventListener('dblclick', () => { shot.side = shot.height = 0; drawSpin(); });
-  let lastY = 0;
-  window.addEventListener('mousemove', e => { lastY = e.clientY; });
+  spinPad.addEventListener('dblclick', () => { if (myTurn()) { shot.side = shot.height = 0; drawSpin(); } });
   window.addEventListener('keydown', e => {
     if (!api.active) return;
     const a = document.activeElement;
     if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
     const k = e.key.toLowerCase();
-    if (k === 'escape') { leave(); return; }
-    if (k === '1') setView('cue'); else if (k === '2') setView('top'); else if (k === '3') setView('free');
-    if (!myTurn() || game.shooting) { if (k === ' ') e.preventDefault(); return; }
+    if (k === 'escape') { if (document.pointerLockElement) return; leave(); return; }
+    if (k === '1') setView(view === 'aim' ? 'free' : 'aim');
+    else if (k === '2') setView(view === 'top' ? 'free' : 'top');
+    if (!myTurn() || game.shooting) return;
     if (k === 'arrowleft' || k === 'arrowright') { shot.angle += (k === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 0.0004 : 0.004); dirty = true; e.preventDefault(); }
+    if (k === 'arrowup' || k === 'arrowdown') { setPower(shot.power + (k === 'arrowdown' ? 0.02 : -0.02)); e.preventDefault(); }
     if (k === 'w') { shot.elevation = Math.min(1.4, shot.elevation + 2 * Math.PI / 180); drawSpin(); }
     if (k === 's') { shot.elevation = Math.max(0, shot.elevation - 2 * Math.PI / 180); drawSpin(); }
     const sp = 0.1;
@@ -794,9 +854,7 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     if (k === 'k') { shot.height = Math.max(-1, shot.height - sp); drawSpin(); }
     if (k === 'j') { shot.side = Math.max(-1, shot.side - sp); drawSpin(); }
     if (k === 'l') { shot.side = Math.min(1, shot.side + sp); drawSpin(); }
-    if (k === ' ' && !e.repeat) { e.preventDefault(); strokeStart(lastY, true); }
   });
-  window.addEventListener('keyup', e => { if (e.key === ' ' && stroke && stroke.key) strokeEnd(); });
 
   // ---------- In and out ----------
   function leave() {
@@ -828,11 +886,18 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
         camT += dt;
         if (!pool.moving()) { game.shooting = false; camT = 0; judge(); }
       } else camT = 0;
+      if (lunge) { lunge.t += dt; if (lunge.t >= 0.12) { lunge = null; shoot(shot.power); } }
       if (game.mode === 'cpu' && me().cpu && !game.shooting && !game.over && !game.thinking && !cpuMove) cpuTurn();
       cpuTick(dt);
       sendAim(t);
       drawBalls(dt);
       if (!api.active) return;
+      // your turn (the first one too): start in aiming
+      const ready = !!game.mode && myTurn() && !game.shooting && !game.over && !game.thinking && !lunge && pool.balls[0].state === 'rest'
+        && !(game.mode === 'online' && !bothSeated()) && !menu.classList.contains('up');
+      if (ready && !wasReady) setView('aim');
+      else if (!ready && view === 'aim' && !game.shooting && !lunge && game.mode && !myTurn()) setView('free');   // (not your turn: back to free cam)
+      wasReady = ready;
       if (dirty) predict();
       drawStick(t);
       const calling = needCall() && !game.shooting;

@@ -377,7 +377,7 @@ setupMute(document.getElementById('mute'));
 // ---------- You ----------
 const hint = document.getElementById('hint');
 hint.textContent = PHONE ? 'Drag to look · tap the floor to walk · tap the table to play'
-                         : 'Drag to look · W A S D to walk · click the table to play · ⌨ top left for every key';
+                         : 'Right-drag to look · W A S D to walk · click the table to play · ⌨ top left for every key';
 const arrived = takeSwap(KEY);
 const me = { x: -4.6, z: 4.6, tx: null, tz: null, phase: 0, moving: 0 };   // (by the 8 ball button, unless you swapped in somewhere)
 let yaw = -Math.PI / 4, pitch = -0.12;                                         // (looking across at the table)
@@ -429,15 +429,17 @@ css.textContent = `
   #keysCard td:first-child { padding-right: 14px; white-space: nowrap; color: #ffe6a0; font-weight: 600; }`;
 document.head.appendChild(css);
 const KEYS = [
-  ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Drag', 'Look around'],
+  ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Right-drag', 'Look around'],
     ['Scroll', 'Zoom'], ['R', 'Look straight ahead again'], ['Right-click', 'Close whatever\'s open']]],
   ['The room', [['8 ball button', 'On the left wall near the back corner: back to the Doodle Gallery, on the same spot'],
     ['Click the table', 'Play pool: Practice, or Two players taking turns']]],
-  ['Pool', [['Drag', 'Aim (in the overhead view, aim at the pointer)'], ['← →', 'Fine aim (Shift: finer)'],
-    ['Power bar / Space', 'Pull back (move down), then push forward (up) past the start to shoot; let go to cancel'],
+  ['Pool', [['Right-drag / Shift / scroll', 'Free cam: circle the table, slide it, zoom'],
+    ['Your turn', 'Starts in aiming: move to aim, click to set (back to free cam)'], ['🎯 / 1', 'Aim again'],
+    ['← →', 'Fine aim (Shift: finer)'], ['Power bar / ↑ ↓', 'Press and pull down for more power, up for less; it stays where you leave it'],
+    ['SHOOT', 'Take the shot'], ['Drag the cue ball', 'Ball in hand: move it (or just shoot)'],
     ['Cue ball picture / I J K L', 'Where the tip hits: high follow, low draw, side (double click: center)'],
     ['W S / ▲ ▼', 'Raise or lower the cue: jump shots, and massé with side'],
-    ['1 2 3', 'Views: behind the cue, overhead, free look (drag, scroll)'],
+    ['⬆ / 2', 'Overhead view; again for free cam'],
     ['Pocket rings', 'Shooting the 8: click a ring to call its pocket'], ['Esc / ✕', 'Leave the table']]]
 ];
 const keysBtn = document.createElement('button');
@@ -533,11 +535,11 @@ function shown(o) { for (; o; o = o.parent) if (!o.visible) return false; return
 function pickUnder(e) {
   pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(scene.children, true).find(h => shown(h.object) && !h.object.userData.avatar && h.object !== marker
+  const hit = raycaster.intersectObjects(scene.children.filter(o => o !== game.group), true).find(   // (not the game's pieces: its fat aim lines can't be ray-picked)h => shown(h.object) && !h.object.userData.avatar && h.object !== marker
     && !h.object.isSprite && !(h.object.material && h.object.material.blending === THREE.AdditiveBlending));
   if (!hit) return null;
   if (hit.object.userData.poolSwap) return { swap: true };
-  for (let o = hit.object; o; o = o.parent) if (o === poolTable || o === game.group) return { table: true };
+  for (let o = hit.object; o; o = o.parent) if (o === poolTable) return { table: true };
   if (hit.object.userData.floor) return { floor: hit.point };
   return null;
 }
@@ -545,11 +547,11 @@ const touchPts = new Map();
 let pinchDist = 0;
 const pinchSpread = () => { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 canvas.addEventListener('pointerdown', e => {
-  if (e.button === 2 || game.active) return;   // (at the table, the game has the mouse)   // (right-click only closes what's open: hud.js)
+  if (e.button === 1 || game.active) return;   // (at the table, the game has the mouse; right-drag turns the view, a right-click alone closes what's open: hud.js)
   if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
   touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2) { pinchDist = pinchSpread(); down = null; return; }
-  down = { x: e.clientX, y: e.clientY };
+  down = { x: e.clientX, y: e.clientY, look: e.button === 2 || e.pointerType === 'touch', act: e.button === 0 };   // (right-drag turns the view, left clicks; a finger does both)
   lastX = e.clientX; lastY = e.clientY;
 });
 const endTouch = e => { touchPts.delete(e.pointerId); if (touchPts.size < 2) pinchDist = 0; };
@@ -558,7 +560,7 @@ window.addEventListener('pointermove', e => {
   if (game.active) return;
   if (touchPts.has(e.pointerId)) touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2 && pinchDist > 0) { const d = pinchSpread(); if (d > 0) setFov(camera.fov * pinchDist / d); pinchDist = d; return; }
-  if (down) {   // (drag to look: the view follows the mouse)
+  if (down && down.look) {   // (right-drag to look: the view follows the mouse)
     const k = 0.004 * (camera.fov / BASE_FOV);
     yaw -= (e.clientX - lastX) * k;
     pitch = Math.max(-1.3, Math.min(1.3, pitch - (e.clientY - lastY) * k));
@@ -566,12 +568,12 @@ window.addEventListener('pointermove', e => {
   lastX = e.clientX; lastY = e.clientY;
   if (!down && e.target === canvas && !PHONE) {
     const p = pickUnder(e);
-    canvas.style.cursor = p && (p.swap || p.table) ? 'pointer' : 'grab';   // (the floor's only clickable on phones)
+    canvas.style.cursor = p && (p.swap || p.table) ? 'pointer' : 'default';   // (the floor's only clickable on phones)
   }
 });
 window.addEventListener('pointerup', e => {
   if (game.active) { down = null; endTouch(e); return; }
-  const wasTap = down && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
+  const wasTap = down && down.act && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
   down = null;
   endTouch(e);
   if (!wasTap || !S.myName) return;

@@ -39,12 +39,24 @@ export function setupHud() {
   toggle('menuBtn', 'menuOpen');
   toggle('whoBtn', 'whoOpen');
 
-  // right-click: close everything that's open (each room closes its own cards when it hears 'close-panels')
-  document.addEventListener('contextmenu', e => {
-    e.preventDefault();
+  // right-click: close everything that's open (each room closes its own cards when it hears 'close-panels').
+  // Only a right-click that stays put: a right-drag is turning the view, and closes nothing.
+  const closeAll = () => {
     document.body.classList.remove('chatOpen', 'menuOpen', 'whoOpen');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     window.dispatchEvent(new Event('close-panels'));
+  };
+  let rDown = null, rAt = 0;
+  document.addEventListener('pointerdown', e => { if (e.button === 2) { rDown = { x: e.clientX, y: e.clientY }; rAt = performance.now(); } }, true);
+  document.addEventListener('pointerup', e => {
+    if (e.button !== 2 || !rDown) return;
+    const still = Math.hypot(e.clientX - rDown.x, e.clientY - rDown.y) < 6;
+    rDown = null;
+    if (still) closeAll();
+  }, true);
+  document.addEventListener('contextmenu', e => {
+    e.preventDefault();   // (no browser menu, anywhere)
+    if (performance.now() - rAt > 1500) closeAll();   // (a long press on a phone: no right button seen, so close here)
   });
 
   // the title and instructions: shown when their words change, then faded

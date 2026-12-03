@@ -4,7 +4,7 @@
 // soft rounded edges, each a touch uneven so a wall looks handmade, smooth and soft matte with a gentle sheen.
 // Shared live: everyone in the Game Room sees the same blocks (game/blocks in the database).
 //   The build button (bottom left, above the chat button): edit mode. Your snowman disappears and you float:
-//     W A S D move, Space up, C down, Shift faster, drag to look. Click the button again to land back on your feet.
+//     W A S D move, Space up, C down, Shift faster, right-drag to look. Click the button again to land back on your feet.
 //   Click a cushion (or a block on it) to pick that square: it gets a gold outline and its 3 by 3 spots show.
 //   Numpad 1 to 9 builds on the nine spots of that square, laid out like the numpad: 7 8 9 the far row (away from
 //     you, whichever way you face), 1 2 3 the near row. Placing never takes a block away: only the hammer does.

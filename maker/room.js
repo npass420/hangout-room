@@ -445,7 +445,7 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
 
   // ---------- You ----------
   const hint = document.getElementById('hint');
-  const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk' : 'Drag to look · W A S D to walk · ⌨ top left for every key';
+  const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk' : 'Right-drag to look · W A S D to walk · ⌨ top left for every key';
   hint.textContent = HINT_WALK;
   const me = { x: (Math.random() - 0.5) * 1.2, z: HZ - 1.2, tx: null, tz: null, phase: 0, moving: 0 };
   let yaw = 0, pitch = -0.08;
@@ -556,7 +556,7 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
 
   // ---------- The instructions: the ⌨ button (top left) opens a card with every key ----------
   const KEYS = [
-    ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Drag', 'Look around'],
+    ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Right-drag', 'Look around'],
       ['Scroll', 'Zoom'], ['R', 'Look straight ahead again'], ['Portal (back wall)', 'Click it to go back to the Doodle Gallery']]],
     ['Holodeck (🌌)', [['H', 'Holodeck on and off, for everyone in the room'], ['🌌 button', 'Pick the scene (everyone sees it)' + (location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? ', or try your own pictures as the walls or the dome (just for you)' : '')],
       ['Out on the water', 'Walk anywhere inside the dome, well past where the walls were'],
@@ -685,11 +685,11 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   let pinchDist = 0;
   const pinchSpread = () => { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   canvas.addEventListener('pointerdown', e => {
-    if (e.button === 2) return;   // (right-click only closes what's open: hud.js)
+    if (e.button === 1) return;   // (right-drag turns the view; a right-click alone closes what's open: hud.js)
     if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
     touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touchPts.size === 2) { pinchDist = pinchSpread(); down = null; return; }
-    down = { x: e.clientX, y: e.clientY };
+    down = { x: e.clientX, y: e.clientY, look: e.button === 2 || e.pointerType === 'touch', act: e.button === 0 };   // (right-drag turns the view, left clicks; a finger does both)
     lastX = e.clientX; lastY = e.clientY;
   });
   const endTouch = e => { touchPts.delete(e.pointerId); if (touchPts.size < 2) pinchDist = 0; };
@@ -697,7 +697,7 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   window.addEventListener('pointermove', e => {
     if (touchPts.has(e.pointerId)) touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touchPts.size === 2 && pinchDist > 0) { const d = pinchSpread(); if (d > 0) setFov(camera.fov * pinchDist / d); pinchDist = d; return; }
-    if (down) {   // (drag to look: the view follows the mouse)
+    if (down && down.look) {   // (right-drag to look: the view follows the mouse)
       const k = 0.004 * (camera.fov / BASE_FOV);
       yaw -= (e.clientX - lastX) * k;
       pitch = Math.max(-1.3, Math.min(1.3, pitch - (e.clientY - lastY) * k));
@@ -706,11 +706,11 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
     if (!down && e.target === canvas && !PHONE) {
       const hits = hitsAt(e);
       const p = pickUnder(hits);
-      canvas.style.cursor = (bench && bench.hover(hits)) || (p && !p.floor ? 'pointer' : 'grab');   // (the floor's only clickable on phones)
+      canvas.style.cursor = (bench && bench.hover(hits)) || (p && !p.floor ? 'pointer' : 'default');   // (the floor's only clickable on phones)
     }
   });
   window.addEventListener('pointerup', e => {
-    const wasTap = down && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
+    const wasTap = down && down.act && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
     down = null;
     endTouch(e);
     if (!wasTap || !S.myName) return;

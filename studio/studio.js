@@ -662,10 +662,10 @@ function enterRoom() {
 document.getElementById('enter').addEventListener('click', enterRoom);
 nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom(); });
 
-// ---------- Walking around: drag to look, W A S D / arrow keys to walk (phones: tap the floor to walk there) ----------
+// ---------- Walking around: right-drag to look, W A S D / arrow keys to walk (phones: tap the floor to walk there) ----------
 const hint = document.getElementById('hint');
 const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk · tap the board to doodle · tap a picture to see it'
-                        : 'Drag to look · W A S D to walk · click a throne (or Z) to sit · click the board to doodle · click a picture to see it';
+                        : 'Right-drag to look · W A S D to walk · click a throne (or Z) to sit · click the board to doodle · click a picture to see it';
 hint.textContent = HINT_WALK;
 const LIMIT = R2 - 0.5;                       // how close to the walls you can walk
 const TABLE_KEEP = THRONE_AT + 0.31 + 0.25;   // how close to the table's middle you can walk (out past the thrones, plus your body)
@@ -1000,11 +1000,11 @@ const touchPts = new Map();
 let pinchDist = 0;
 function pinchSpread() { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }
 canvas.addEventListener('pointerdown', e => {
-  if (e.button === 2) return;   // (right-click only closes what's open: hud.js)
+  if (e.button === 1) return;   // (right-drag turns the view; a right-click alone closes what's open: hud.js)
   if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
   touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2) { pinchDist = pinchSpread(); down = null; return; }   // a pinch, not a tap
-  down = { x: e.clientX, y: e.clientY };
+  down = { x: e.clientX, y: e.clientY, look: e.button === 2 || e.pointerType === 'touch', act: e.button === 0 };   // (right-drag turns the view, left clicks; a finger does both)
   lastX = e.clientX; lastY = e.clientY;
 });
 function endTouch(e) { touchPts.delete(e.pointerId); if (touchPts.size < 2) pinchDist = 0; }
@@ -1017,12 +1017,12 @@ window.addEventListener('pointermove', e => {
     pinchDist = d;
     return;
   }
-  if (down && gameCam) {   // in the game, free view: drag turns you round the board (unless it's locked)
+  if (down && down.look && gameCam) {   // in the game, free view: drag turns you round the board (unless it's locked)
     if (gameCam.view === 'free' && !gameCam.lock) {
       gameCam.oy -= (e.clientX - lastX) * 0.006;
       gameCam.op = Math.max(0.12, Math.min(1.5, gameCam.op + (e.clientY - lastY) * 0.005));
     }
-  } else if (down && !S.atSketch && !anim) {   // drag to look around: the view follows the mouse (drag right to turn right, up to look up)
+  } else if (down && down.look && !S.atSketch && !anim) {   // right-drag to look around: the view follows the mouse (drag right to turn right, up to look up)
     const k = 0.004 * (camera.fov / BASE_FOV);   // slower when zoomed in
     yaw -= (e.clientX - lastX) * k;
     pitch = Math.max(-1.2, Math.min(1.2, pitch - (e.clientY - lastY) * k));
@@ -1031,11 +1031,11 @@ window.addEventListener('pointermove', e => {
   if (!down && e.target === canvas && !PHONE) {   // show where a click would take you
     const p = S.atSketch || anim ? null : pickUnder(e);
     pointedPortal = p && p.portalFrame ? p.portalFrame : null;   // (its name glows above it)
-    canvas.style.cursor = p && (p.lamp || p.portal != null || p.summon || p.circle || (p.board && game.canTap(p.board)) || p.throne != null || p.sketch || p.lightSwitch || p.poolSwap || p.portalFrame || p.gallery) ? 'pointer' : 'grab';   // (the floor's only clickable on phones)
+    canvas.style.cursor = p && (p.lamp || p.portal != null || p.summon || p.circle || (p.board && game.canTap(p.board)) || p.throne != null || p.sketch || p.lightSwitch || p.poolSwap || p.portalFrame || p.gallery) ? 'pointer' : 'default';   // (the floor's only clickable on phones)
   }
 });
 window.addEventListener('pointerup', e => {
-  const wasTap = down && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
+  const wasTap = down && down.act && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
   down = null;
   endTouch(e);
   if (!wasTap || !S.myName || S.atSketch || anim || S.galleryOpen) return;
@@ -1075,7 +1075,7 @@ leaveBtn.addEventListener('click', () => {
   if (chair != null) leaveDen();            // (a flash, and you're out in the gallery; the den stays for anyone still in it)
 });
 // In the game: four small view buttons down the left, always there: close isometric (angled down from your side), top
-// (straight down), look around (drag round the board, scroll in and out) and lock (holds the view where it is; from
+// (straight down), look around (right-drag round the board, scroll in and out) and lock (holds the view where it is; from
 // the other two it locks wherever you're looking from now)
 const viewBtns = {};
 [['angled', '◩', 'Close isometric'], ['top', '⬒', 'Top'], ['free', '✥', 'Look around'], ['lock', '🔓', 'Lock the view']].forEach(([v, icon, title], i) => {
