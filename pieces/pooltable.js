@@ -11,8 +11,9 @@
 //   Body:     glossy black, its sides sloping in from the rails, a thin red lacquer line round it; standing on two
 //             black pedestal blocks with red lacquer edges and brushed brass shoes at their feet (from your table picture)
 // Everything is sized for play: the numbers are exported so the game can use the same table.
-//   TABLE      { L, W, BED, NOSE, POCKETS: [{ x, z, r }] }   the playing field (cushion nose to cushion nose), the
-//              cloth's height, how high the cushion noses are above the cloth, each pocket hole
+//   TABLE      { L, W, BED, NOSE, CUSH, CUSH_H, OX, OZ, CUSHIONS, POCKETS: [{ x, z, r }] }   the playing field (cushion
+//              nose to cushion nose), the cloth's height, the cushion noses' height above it, the cushions' depth and
+//              top, the table's outside half sizes, each cushion's layout (for the physics), each pocket hole
 //   table()    the table, standing on y = 0, centered, long way along x (meters)
 //   build()    the Workshop's look at it
 // =====================================================================================================================
@@ -32,8 +33,18 @@ const OX = X + RAIL, OZ = Z + RAIL;         // the table's outside edge
 const CORNER_R = 0.062, CORNER_IN = 0.026;  // corner pocket holes: their size, and how far in from the cloth's corner
 const SIDE_R = 0.064, SIDE_IN = -0.012;     // side pocket holes (set back behind the cushion line, so the cloth's edge runs straight across the mouth)
 
+// the six cushions: which way each runs, its back's line, which way its nose faces, where its nose ends, and how far its
+// back runs on past each end (the jaw faces into the pockets)
+const CJ = 0.05, SJ = 0.006;    // (jaws: each cushion's back runs on a little past its nose toward the pocket, so the mouth narrows into the throat)
+const cm = 0.082, sm = 0.07;    // (where the noses stop: from the corners, and from the side pockets' middles)
+const CUSHIONS = [
+  ['x', -Z, 1, -L / 2 + cm, -sm, CJ, SJ], ['x', -Z, 1, sm, L / 2 - cm, SJ, CJ],
+  ['x', Z, -1, -L / 2 + cm, -sm, CJ, SJ], ['x', Z, -1, sm, L / 2 - cm, SJ, CJ],
+  ['z', -X, 1, -W / 2 + cm, W / 2 - cm, CJ, CJ], ['z', X, -1, -W / 2 + cm, W / 2 - cm, CJ, CJ]
+].map(([along, at, inward, a0, a1, j0, j1]) => ({ along, at, inward, a0, a1, j0, j1, depth: CUSH }));
+
 export const TABLE = {
-  L, W, BED, NOSE, CUSH, OX, OZ,
+  L, W, BED, NOSE, CUSH, CUSH_H, OX, OZ, CUSHIONS,
   POCKETS: [
     ...[-1, 1].flatMap(sx => [-1, 1].map(sz => ({ x: sx * (X - CORNER_IN), z: sz * (Z - CORNER_IN), r: CORNER_R, corner: true }))),
     ...[-1, 1].map(sz => ({ x: 0, z: sz * (Z - SIDE_IN), r: SIDE_R, corner: false }))
@@ -127,13 +138,7 @@ export function table() {
   g.add(slate);
 
   // the cushions
-  const CJ = 0.05, SJ = 0.006;    // (jaws: each cushion's back runs on a little past its nose toward the pocket, so the mouth narrows into the throat)
-  const cm = 0.082, sm = 0.07;    // (where the noses stop: from the corners, and from the side pockets' middles)
-  const strips = [
-    cushion('x', -Z, 1, -L / 2 + cm, -sm, CJ, SJ), cushion('x', -Z, 1, sm, L / 2 - cm, SJ, CJ),
-    cushion('x', Z, -1, -L / 2 + cm, -sm, CJ, SJ), cushion('x', Z, -1, sm, L / 2 - cm, SJ, CJ),
-    cushion('z', -X, 1, -W / 2 + cm, W / 2 - cm, CJ, CJ), cushion('z', X, -1, -W / 2 + cm, W / 2 - cm, CJ, CJ)
-  ];
+  const strips = CUSHIONS.map(c => cushion(c.along, c.at, c.inward, c.a0, c.a1, c.j0, c.j1));
   for (const s of strips) { const m = new THREE.Mesh(s, clothBoth); m.castShadow = m.receiveShadow = true; m.userData.poolCushion = true; g.add(m); }
 
   // the rails: one piece of mahogany all round, the pockets cut through it, a rounded edge on top

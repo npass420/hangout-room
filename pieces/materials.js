@@ -138,9 +138,9 @@ export function make(name) {
       return new THREE.MeshPhysicalMaterial({ map: picture(name.endsWith('red') ? 'textures/cloth_red.jpg' : 'textures/cloth_green.jpg'),
         roughness: 0.92, sheen: 0.7, sheenRoughness: 0.6, sheenColor: new THREE.Color(name.endsWith('red') ? 0xb0303a : 0x3f9a68) });
     case 'Lacquer, piano black':   // (deep glossy black, sleek: the table's rails and body)
-      return new THREE.MeshPhysicalMaterial({ color: 0x060606, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 });
+      return new THREE.MeshPhysicalMaterial({ color: 0x060606, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.12 });   // (the lanterns' light spreads soft across it, not a blinding spot)
     case 'Lacquer, red':           // (deep glossy red: the table's accent line, the cue forearms)
-      return new THREE.MeshPhysicalMaterial({ color: 0x780a12, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 });
+      return new THREE.MeshPhysicalMaterial({ color: 0x780a12, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.12 });
     case 'Mahogany, polished':   // (your straight grain mahogany tile under a thick glossy lacquer: the wall paneling and baseboards; grain runs along u)
       return new THREE.MeshPhysicalMaterial({ map: picture('textures/mahogany_straight.jpg'), roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.07 });
     case 'Maple, satin':   // (your pale maple tile: the cue shafts, a satin finish)
@@ -155,7 +155,7 @@ export function make(name) {
     case 'Mother of pearl':   // (your mother of pearl tile: rainbow nacre that shifts a little as you move)
       return new THREE.MeshPhysicalMaterial({ map: picture('textures/pearl.jpg'), roughness: 0.15, iridescence: 0.5, iridescenceIOR: 1.5,
         emissive: 0xffffff, emissiveMap: picture('textures/pearl.jpg'), emissiveIntensity: 0.25 });
-    case 'Walnut planks': {   // (the floor: your walnut tile cut into long planks, each a different stretch of it, a little lighter or darker, fine dark seams; 1 picture = 2.4 m square)
+    case 'Walnut planks': {   // (the floor: your walnut tile cut into long planks, each a different stretch of it, a little lighter or darker, fine dark seams; 1 picture = 2.4 m square; long planks, few joints)
       if (!cache.walnutPlanks) {
         const c = document.createElement('canvas'); c.width = c.height = 2048;
         const g = c.getContext('2d'); g.fillStyle = '#2a1a10'; g.fillRect(0, 0, 2048, 2048);
@@ -164,11 +164,11 @@ export function make(name) {
         cache.walnutPlanks = t;
         const img = new Image();
         img.onload = () => {
-          const r = seeded(21), rows = 13, ph = 2048 / rows, src = img.width, srcH = src * 0.36;   // (a plank is about a third of the tile across)
+          const r = seeded(21), rows = 10, ph = 2048 / rows, src = img.width, srcH = src * 0.4;   // (a plank is about a third of the tile across)
           for (let row = 0; row < rows; row++) {
             let x = -r() * 2048;
             while (x < 2048) {
-              const len = 2048 * (0.4 + r() * 0.4), tone = 0.8 + r() * 0.32, sy = r() * (src - srcH), flip = r() < 0.5;
+              const len = 2048 * (0.9 + r() * 0.7), tone = 0.86 + r() * 0.22, sy = r() * (src - srcH), flip = r() < 0.5;
               for (const shift of [0, 2048]) {   // (drawn twice, so a plank running off the edge comes in on the other side)
                 g.save(); g.beginPath(); g.rect(x - shift, row * ph, len, ph); g.clip();
                 g.filter = `brightness(${tone})`;
@@ -193,8 +193,8 @@ export function make(name) {
       return new THREE.MeshPhysicalMaterial({ map: picture('textures/damask_oxblood.jpg'), roughness: 0.7, sheen: 0.6, sheenRoughness: 0.45, sheenColor: new THREE.Color(0x9a3a40) });
     case 'Pressed tin, bronze':   // (the ceiling: your pressed tin tile, dark bronze with worn copper, its raised pattern standing out; 1 picture = 0.6 m)
       return new THREE.MeshPhysicalMaterial({
-        map: picture('textures/tin_bronze.jpg'), bumpMap: picture('textures/tin_bronze_bump.jpg', false), bumpScale: 4,
-        metalness: 0.6, roughness: 0.45
+        map: picture('textures/tin_bronze.jpg'), bumpMap: picture('textures/tin_bronze_bump.jpg', false), bumpScale: 1.4,
+        color: new THREE.Color(0.62, 0.6, 0.58), metalness: 0.55, roughness: 0.5
       });
     case 'Gold, polished':
       return new THREE.MeshPhysicalMaterial({ color: 0xe6b450, metalness: 1, roughness: 0.18 });

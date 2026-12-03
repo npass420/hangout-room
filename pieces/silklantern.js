@@ -17,7 +17,7 @@ import { make } from './materials.js';
 const H = 0.62, R = 0.235, MOUTH = 0.105;   // the silk body: its height, its widest radius, the openings at the caps
 const RIBS = 14, RINGS = 44;
 
-let silkPic = null;
+let silkPic = null, haloTex = null;
 function silkPicture() {   // (the glow through the silk: wrapped round it, u round, v up)
   if (silkPic) return silkPic;
   const W = 1024, Hh = 512, c = document.createElement('canvas'); c.width = W; c.height = Hh;
@@ -32,7 +32,7 @@ function silkPicture() {   // (the glow through the silk: wrapped round it, u ro
       const u = x / W, rib = Math.abs(Math.sin(u * Math.PI * RIBS));
       const shade = (0.55 + 0.45 * Math.pow(rib, 0.25)) * gather * fibre[x] * (0.96 + 0.04 * rnd());
       const k = 0.12 + 0.88 * mid * shade, i = (y * W + x) * 4;
-      d[i] = 255 * k; d[i + 1] = 40 + 140 * k * k * k; d[i + 2] = 25 + 90 * k * k * k * k; d[i + 3] = 255;   // (red, warming to orange gold where it's brightest)
+      d[i] = 255 * k; d[i + 1] = 18 + 70 * k * k * k; d[i + 2] = 10 + 30 * k * k * k * k; d[i + 3] = 255;   // (deep red, warming a little where it's brightest)
     }
   }
   g.putImageData(img, 0, 0);
@@ -75,13 +75,13 @@ export function lantern({ drop = 1.6 } = {}) {
     }
     geo.computeVertexNormals();
   }
-  const silk = new THREE.MeshStandardMaterial({ color: 0x5a0a0a, roughness: 0.75, emissive: 0xffffff, emissiveMap: silkPicture(), emissiveIntensity: 2.4 });
+  const silk = new THREE.MeshStandardMaterial({ color: 0x5a0a0a, roughness: 0.75, emissive: 0xffffff, emissiveMap: silkPicture(), emissiveIntensity: 1.5 });
   body.add(new THREE.Mesh(geo, silk));
   const inside = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x3a0804, side: THREE.BackSide }));   // (seen up through the bottom opening)
   inside.scale.setScalar(0.995);
   body.add(inside);
   // the ribs: slim strips standing just proud of the silk, lit red from inside
-  const ribMat = new THREE.MeshStandardMaterial({ color: 0x5a0e08, roughness: 0.6, emissive: 0xff3a1a, emissiveIntensity: 0.6 });
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: 0.6, emissive: 0xff2a10, emissiveIntensity: 0.35 });
   for (let k = 0; k < RIBS; k++) {
     const a = k / RIBS * Math.PI * 2;
     const pts = prof.map(v => new THREE.Vector3(Math.cos(a) * (v.x + 0.002), v.y, Math.sin(a) * (v.x + 0.002)));
@@ -100,7 +100,7 @@ export function lantern({ drop = 1.6 } = {}) {
   }
   // the black fringe hanging from the bottom cap
   const bottomY = -H / 2 - 0.052;
-  const FRINGE = 140, FL = 0.075;
+  const FRINGE = 140, FL = 0.05;
   const fringeGeo = new THREE.CylinderGeometry(0.0012, 0.0012, FL, 3);
   fringeGeo.translate(0, -FL / 2, 0);
   const fringe = new THREE.InstancedMesh(fringeGeo, new THREE.MeshStandardMaterial({ color: 0x141010, roughness: 0.7 }), FRINGE);
@@ -137,6 +137,19 @@ export function lantern({ drop = 1.6 } = {}) {
   }
   body.add(strands);
 
+  // a soft red halo round it (its glow on the air: drawn, not a light, so it never floods the room)
+  if (!haloTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), grd = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(255,60,30,0.32)'); grd.addColorStop(0.45, 'rgba(255,40,20,0.12)'); grd.addColorStop(1, 'rgba(255,30,10,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+    haloTex = new THREE.CanvasTexture(c);
+  }
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo.scale.set(1.0, 1.25, 1);
+  halo.userData.glow = true;
+  body.add(halo);
+
   const phase = Math.random() * 10;
   root.userData.tick = (dt, t) => {
     swing.rotation.x = Math.sin(t * 0.31 + phase) * 0.006;
@@ -144,6 +157,7 @@ export function lantern({ drop = 1.6 } = {}) {
     body.rotation.y = Math.sin(t * 0.07 + phase) * 0.2;
   };
   root.userData.bottom = drop + H / 2 + 0.06;
+  root.userData.tip = drop + H / 2 + 0.052 + 0.045 + 0.058 + LEN;   // (the tassel's end: the room hangs the light just under it)
   root.userData.middle = drop;
   return root;
 }

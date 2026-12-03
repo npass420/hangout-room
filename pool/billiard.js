@@ -24,13 +24,12 @@ import { setupHud } from '../hud.js';
 import { swapTo, takeSwap } from '../swap.js';
 import { make } from '../pieces/materials.js';
 import { table, TABLE } from '../pieces/pooltable.js';
-import { rack } from '../pieces/poolset.js';
+import { makeGame } from './game.js';
 import { lantern } from '../pieces/silklantern.js';
 import { cueRack } from '../pieces/cuerack.js';
 import { swapButton, SWAP_SPOT } from '../pieces/swapbutton.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -45,13 +44,11 @@ document.querySelector('#ui h1').textContent = 'Billiard Room';
 document.title = 'Billiard Room';
 renderer.toneMappingExposure = 1.2;
 
-// ---------- The glow: the lanterns' silk and the lamp shades bloom softly ----------
+// ---------- Drawing: no bloom here (it made the balls and the black rails glare); the lanterns and lamps carry their
+// own soft drawn halos instead ----------
 const target = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: PHONE ? 0 : 4 });
 const composer = new EffectComposer(renderer, target);
 composer.addPass(new RenderPass(scene, camera));
-const GLOW_RES = PHONE ? 0.5 : 1;
-const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth * GLOW_RES, window.innerHeight * GLOW_RES), 0.55, 0.5, 1.6);   // (only things lit from inside bloom: the lanterns, the lamp shades; not the balls' shine)
-composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 // ---------- The room ----------
@@ -75,6 +72,19 @@ const WALLS = [   // (each wall: its middle, which way it faces, its length)
   { x: HX, z: 0, ry: -Math.PI / 2, len: HZ * 2 }   // the right wall (the cue rack)
 ];
 const damask = make('Damask, oxblood'), mahogany = make('Mahogany, polished'), burl = make('Mahogany burl');
+let burlSeed = 11;
+const burlRnd = () => (burlSeed = (burlSeed * 16807) % 2147483647) / 2147483647;
+function burlCut(geo) {   // (a different part of the burl picture for each panel, some flipped, some turned)
+  const uv = geo.attributes.uv, s = 0.55 + burlRnd() * 0.3, ox = burlRnd() * (1 - s), oy = burlRnd() * (1 - s);
+  const fu = burlRnd() < 0.5, fv = burlRnd() < 0.5, turn = burlRnd() < 0.5;
+  for (let i = 0; i < uv.count; i++) {
+    let u = uv.getX(i), v = uv.getY(i);
+    if (turn) [u, v] = [v, u];
+    if (fu) u = 1 - u; if (fv) v = 1 - v;
+    uv.setXY(i, ox + u * s, oy + v * s);
+  }
+  return geo;
+}
 for (const w of WALLS) {
   const along = new THREE.Vector3(Math.cos(w.ry), 0, -Math.sin(w.ry)), inward = new THREE.Vector3(Math.sin(w.ry), 0, Math.cos(w.ry));
   const at = (a, y, out) => new THREE.Vector3(w.x, y, w.z).addScaledVector(along, a).addScaledVector(inward, out);
@@ -87,7 +97,7 @@ for (const w of WALLS) {
   for (let i = 0; i < n; i++) {
     const a = -w.len / 2 + step * (i + 0.5);
     place(new THREE.Mesh(new RoundedBoxGeometry(step - 0.16, 0.6, 0.016, 2, 0.006), mahogany), a, 0.6, 0.008).castShadow = true;
-    place(new THREE.Mesh(new RoundedBoxGeometry(step - 0.24, 0.52, 0.012, 2, 0.01), burl), a, 0.6, 0.018);
+    place(new THREE.Mesh(burlCut(new RoundedBoxGeometry(step - 0.24, 0.52, 0.012, 2, 0.01)), burl), a, 0.6, 0.018);   // (each its own cut of the burl)
   }
   // the baseboard, the chair rail and the crown
   place(new THREE.Mesh(new RoundedBoxGeometry(w.len, 0.2, 0.03, 2, 0.008), mahogany), 0, 0.1, 0.015);
@@ -105,28 +115,25 @@ for (const s of [-1, 1]) {
   l.position.set(s * LANTERN_X, RH, 0);
   scene.add(l);
   lanterns.push(l);
-  const bottom = RH - l.userData.bottom;
-  const spot = new THREE.SpotLight(0xfff0dc, 7, 0, 1.0, 1, 2);   // (a soft warm white pool down onto the cloth)
-  spot.position.set(s * LANTERN_X, bottom, 0);
+  const under = RH - l.userData.tip - 0.03;   // (just under the tassel, so the lantern's own parts aren't lit up close)
+  const spot = new THREE.SpotLight(0xfff0dc, 4, 0, 1.05, 1, 2);   // (a soft warm white pool down onto the cloth)
+  spot.position.set(s * LANTERN_X, under, 0);
   spot.target.position.set(s * LANTERN_X * 1.2, TABLE.BED, 0);
   spot.castShadow = true;
   spot.shadow.mapSize.set(shadowSize, shadowSize);
-  spot.shadow.camera.near = 0.3; spot.shadow.camera.far = 4;
+  spot.shadow.camera.near = 0.1; spot.shadow.camera.far = 3;
   spot.shadow.bias = -0.0003; spot.shadow.normalBias = 0.01; spot.shadow.radius = 4;
   scene.add(spot, spot.target);
-  const glow = new THREE.PointLight(0xff4a28, 1.6, 0, 2);   // (and a red glow round it)
-  glow.position.set(s * LANTERN_X, LANTERN_MID, 0);
-  scene.add(glow);
 }
 // small brass wall lamps with glowing shades, each washing a soft warm patch onto the damask behind it
 const washTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grd.addColorStop(0, 'rgba(255,200,140,0.55)'); grd.addColorStop(0.4, 'rgba(255,170,110,0.18)'); grd.addColorStop(1, 'rgba(255,150,90,0)');
+  grd.addColorStop(0, 'rgba(255,200,140,0.22)'); grd.addColorStop(0.4, 'rgba(255,170,110,0.07)'); grd.addColorStop(1, 'rgba(255,150,90,0)');
   g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
 })();
-const shadeMat = new THREE.MeshStandardMaterial({ color: 0x3a1a0a, emissive: 0xffc488, emissiveIntensity: 2.2, roughness: 0.6 });
+const shadeMat = new THREE.MeshStandardMaterial({ color: 0x3a1a0a, emissive: 0xffc488, emissiveIntensity: 1.4, roughness: 0.6 });
 const brass = make('Brass, old');
 function wallLamp(x, z, ry) {
   const g = new THREE.Group();
@@ -137,8 +144,9 @@ function wallLamp(x, z, ry) {
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 0.12, 24, 1, true), shadeMat);
   shade.position.set(0, 0.04, 0.14);
   shade.material.side = THREE.DoubleSide;
-  const wash = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.6), new THREE.MeshBasicMaterial({ map: washTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const wash = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.0), new THREE.MeshBasicMaterial({ map: washTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   wash.position.set(0, 0.1, 0.003);
+  wash.userData.glow = true;
   g.add(plate, arm, shade, wash);
   g.position.set(x, 2.15, z); g.rotation.y = ry;
   scene.add(g);
@@ -149,8 +157,23 @@ for (const x of [-3, 3]) wallLamp(x, -HZ + 0.001, 0);
 // ---------- The table, the balls, the cue rack ----------
 const poolTable = table();
 scene.add(poolTable);
-const balls = rack(TABLE);
-scene.add(balls);
+// the game (pool/game.js): its balls sit on the table all the time; click the table to play
+const net = {   // (online play: two seats and the shots, under pool/game in the database)
+  myId,
+  send: (k, v) => set(ref(db, KEY + '/game/' + k), v).catch(() => {}),
+  listen: (k, cb) => onValue(ref(db, KEY + '/game/' + k), s => cb(s.val())),
+  sit: (i, name) => { const r = ref(db, KEY + '/game/seats/' + i); set(r, { id: myId, name }).catch(() => {}); onDisconnect(r).remove(); },
+  stand: i => { remove(ref(db, KEY + '/game/seats/' + i)).catch(() => {}); }
+};
+const game = makeGame({ scene, camera, canvas, renderer, T: TABLE, myName: () => S.myName, onExit: standUp, net });
+scene.add(game.group);
+function standUp() {   // (back on your feet beside the table, facing it)
+  [me.x, me.z] = clampSpot(camera.position.x, camera.position.z);
+  yaw = Math.atan2(me.x, me.z); pitch = -0.15;
+  me.tx = me.tz = null;
+  camera.up.set(0, 1, 0);
+  sendSpot(true);
+}
 const floorShade = (() => {   // (a soft darkness on the floor under the table)
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), grd = g.createRadialGradient(64, 64, 10, 64, 64, 64);
@@ -191,13 +214,15 @@ function swapBack() {
 const pmrem = new THREE.PMREMGenerator(renderer);
 const noReflect = new Set();
 function reflect() {
-  const hidden = [...noReflect].filter(o => o.visible);
+  const glows = [];   // (the drawn halos and washes stay out of the reflections)
+  scene.traverse(o => { if (o.userData.glow && o.visible) glows.push(o); });
+  const hidden = [...noReflect, ...glows].filter(o => o.visible);
   hidden.forEach(o => { o.visible = false; });
-  balls.visible = false;
+  game.group.visible = false;
   scene.position.y = -1.4;   // (taken from just over the table)
   const env = pmrem.fromScene(scene, 0.02, 0.05, 60);
   scene.position.y = 0;
-  balls.visible = true;
+  game.group.visible = true;
   hidden.forEach(o => { o.visible = true; });
   scene.environment = env.texture;
 }
@@ -351,8 +376,8 @@ setupMute(document.getElementById('mute'));
 
 // ---------- You ----------
 const hint = document.getElementById('hint');
-hint.textContent = PHONE ? 'Drag to look · tap the floor to walk · the 8 ball on the left wall takes you back'
-                         : 'Drag to look · W A S D to walk · the 8 ball on the left wall takes you back · ⌨ top left for every key';
+hint.textContent = PHONE ? 'Drag to look · tap the floor to walk · tap the table to play'
+                         : 'Drag to look · W A S D to walk · click the table to play · ⌨ top left for every key';
 const arrived = takeSwap(KEY);
 const me = { x: -4.6, z: 4.6, tx: null, tz: null, phase: 0, moving: 0 };   // (by the 8 ball button, unless you swapped in somewhere)
 let yaw = -Math.PI / 4, pitch = -0.12;                                         // (looking across at the table)
@@ -406,7 +431,14 @@ document.head.appendChild(css);
 const KEYS = [
   ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Drag', 'Look around'],
     ['Scroll', 'Zoom'], ['R', 'Look straight ahead again'], ['Right-click', 'Close whatever\'s open']]],
-  ['The room', [['8 ball button', 'On the left wall near the back corner: back to the Doodle Gallery, on the same spot']]]
+  ['The room', [['8 ball button', 'On the left wall near the back corner: back to the Doodle Gallery, on the same spot'],
+    ['Click the table', 'Play pool: Practice, or Two players taking turns']]],
+  ['Pool', [['Drag', 'Aim (in the overhead view, aim at the pointer)'], ['← →', 'Fine aim (Shift: finer)'],
+    ['Power bar / Space', 'Pull back (move down), then push forward (up) past the start to shoot; let go to cancel'],
+    ['Cue ball picture / I J K L', 'Where the tip hits: high follow, low draw, side (double click: center)'],
+    ['W S / ▲ ▼', 'Raise or lower the cue: jump shots, and massé with side'],
+    ['1 2 3', 'Views: behind the cue, overhead, free look (drag, scroll)'],
+    ['Pocket rings', 'Shooting the 8: click a ring to call its pocket'], ['Esc / ✕', 'Leave the table']]]
 ];
 const keysBtn = document.createElement('button');
 keysBtn.id = 'keysBtn'; keysBtn.className = 'corner'; keysBtn.title = 'Instructions'; keysBtn.textContent = '⌨';
@@ -467,7 +499,7 @@ nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom();
 const keys = new Set();
 const typing = () => { const a = document.activeElement; return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')); };
 window.addEventListener('keydown', e => {
-  if (typing() || !S.myName) return;
+  if (typing() || !S.myName || game.active) return;
   const k = e.key.toLowerCase();
   if (k === 'r' && !e.ctrlKey) { setFov(BASE_FOV); pitch = -0.08; return; }
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
@@ -491,7 +523,7 @@ function keyWalk(dt) {
   sendSpot(false);
   return WALK * dt;
 }
-canvas.addEventListener('wheel', e => { e.preventDefault(); setFov(camera.fov + e.deltaY * 0.03); }, { passive: false });
+canvas.addEventListener('wheel', e => { if (game.active) return; e.preventDefault(); setFov(camera.fov + e.deltaY * 0.03); }, { passive: false });
 
 // ---------- Mouse / touch ----------
 const raycaster = new THREE.Raycaster();
@@ -505,6 +537,7 @@ function pickUnder(e) {
     && !h.object.isSprite && !(h.object.material && h.object.material.blending === THREE.AdditiveBlending));
   if (!hit) return null;
   if (hit.object.userData.poolSwap) return { swap: true };
+  for (let o = hit.object; o; o = o.parent) if (o === poolTable || o === game.group) return { table: true };
   if (hit.object.userData.floor) return { floor: hit.point };
   return null;
 }
@@ -512,7 +545,7 @@ const touchPts = new Map();
 let pinchDist = 0;
 const pinchSpread = () => { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 canvas.addEventListener('pointerdown', e => {
-  if (e.button === 2) return;   // (right-click only closes what's open: hud.js)
+  if (e.button === 2 || game.active) return;   // (at the table, the game has the mouse)   // (right-click only closes what's open: hud.js)
   if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
   touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2) { pinchDist = pinchSpread(); down = null; return; }
@@ -522,6 +555,7 @@ canvas.addEventListener('pointerdown', e => {
 const endTouch = e => { touchPts.delete(e.pointerId); if (touchPts.size < 2) pinchDist = 0; };
 window.addEventListener('pointercancel', e => { down = null; endTouch(e); });
 window.addEventListener('pointermove', e => {
+  if (game.active) return;
   if (touchPts.has(e.pointerId)) touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2 && pinchDist > 0) { const d = pinchSpread(); if (d > 0) setFov(camera.fov * pinchDist / d); pinchDist = d; return; }
   if (down) {   // (drag to look: the view follows the mouse)
@@ -532,10 +566,11 @@ window.addEventListener('pointermove', e => {
   lastX = e.clientX; lastY = e.clientY;
   if (!down && e.target === canvas && !PHONE) {
     const p = pickUnder(e);
-    canvas.style.cursor = p && p.swap ? 'pointer' : 'grab';   // (the floor's only clickable on phones)
+    canvas.style.cursor = p && (p.swap || p.table) ? 'pointer' : 'grab';   // (the floor's only clickable on phones)
   }
 });
 window.addEventListener('pointerup', e => {
+  if (game.active) { down = null; endTouch(e); return; }
   const wasTap = down && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
   down = null;
   endTouch(e);
@@ -543,6 +578,7 @@ window.addEventListener('pointerup', e => {
   const p = pickUnder(e);
   if (!p) return;
   if (p.swap) swapBack();
+  else if (p.table) game.enter();
   else if (p.floor && e.pointerType === 'touch') walkTo(p.floor.x, p.floor.z);   // (tap to walk with a finger only; with a mouse it's W A S D)
 });
 window.addEventListener('resize', () => {
@@ -550,7 +586,6 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
-  bloom.setSize(window.innerWidth * GLOW_RES, window.innerHeight * GLOW_RES);
 });
 
 // ---------- The frame loop ----------
@@ -565,8 +600,11 @@ renderer.setAnimationLoop(() => {
   }
   me.phase += went * 4.2;
   me.moving += ((went > 0 ? 1 : 0) - me.moving) * Math.min(1, dt * 8);
-  camera.position.set(me.x, EYE + Math.abs(Math.sin(me.phase)) * 0.04 * me.moving, me.z);
-  camera.rotation.set(pitch, yaw, 0);
+  game.update(dt, t);
+  if (!game.active) {
+    camera.position.set(me.x, EYE + Math.abs(Math.sin(me.phase)) * 0.04 * me.moving, me.z);
+    camera.rotation.set(pitch, yaw, 0);
+  }
   if (marker.visible && me.tx == null) {
     markerFade -= dt * 2.5;
     marker.material.opacity = Math.max(0, markerFade) * 0.8;

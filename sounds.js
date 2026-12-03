@@ -256,7 +256,34 @@ export const sfx = {
     const n = great ? [523, 659, 784, 1047, 1319] : [784, 659, 523];
     n.forEach((f, i) => tone(f, { type: 'triangle', dur: 0.25, vol: 0.09, delay: i * 0.13 }));
     if (great) [523, 659, 784, 1047].forEach(f => tone(f, { type: 'triangle', dur: 1.0, vol: 0.05, delay: 0.7 }));
-  }
+  },
+
+  // Pool (k is how hard: 0 to 1)
+  poolCue(k = 1) {       // the tip meeting the cue ball: a short woody tock
+    tone(980 * vary(), { type: 'triangle', dur: 0.035, vol: 0.05 + 0.08 * k });
+    hiss({ dur: 0.03, vol: 0.03 + 0.05 * k, type: 'bandpass', f: 2600, q: 2 });
+  },
+  poolClack(k = 1) {     // ball on ball: the sharp click of hard resin
+    if (k < 0.02) return;
+    tone(2350 * vary(), { type: 'sine', dur: 0.045, vol: 0.12 * k });
+    tone(3900 * vary(), { type: 'sine', dur: 0.025, vol: 0.05 * k });
+    hiss({ dur: 0.02, vol: 0.06 * k, type: 'bandpass', f: 4200, q: 3 });
+  },
+  poolCushion(k = 1) {   // off a cushion: a soft rubbery thump
+    if (k < 0.02) return;
+    tone(150 * vary(), { dur: 0.09, vol: 0.12 * k, slideTo: 95 });
+    hiss({ dur: 0.05, vol: 0.03 * k, f: 500 });
+  },
+  poolDrop() {           // into a pocket: a knock on the jaw, a thump into the leather, a little roll
+    tone(420 * vary(), { type: 'triangle', dur: 0.04, vol: 0.05 });
+    tone(140, { dur: 0.18, vol: 0.14, slideTo: 80, delay: 0.05 });
+    hiss({ dur: 0.25, vol: 0.03, f: 260, delay: 0.1 });
+  },
+  poolLand(k = 1) {      // a jumped ball landing on the slate
+    tone(110 * vary(), { dur: 0.12, vol: 0.12 * k, slideTo: 70 });
+  },
+  poolFoul() { tone(330, { type: 'triangle', dur: 0.18, vol: 0.07 }); tone(247, { type: 'triangle', dur: 0.3, vol: 0.07, delay: 0.16 }); },
+  poolGood() { [659, 880, 1175].forEach((f, i) => tone(f, { type: 'triangle', dur: 0.18, vol: 0.06, delay: i * 0.07 })); }
 };
 
 // The 🔊 button
