@@ -535,7 +535,8 @@ function shown(o) { for (; o; o = o.parent) if (!o.visible) return false; return
 function pickUnder(e) {
   pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(scene.children.filter(o => o !== game.group), true).find(   // (not the game's pieces: its fat aim lines can't be ray-picked)h => shown(h.object) && !h.object.userData.avatar && h.object !== marker
+  // (not the game's pieces: its fat aim lines can't be ray-picked)
+  const hit = raycaster.intersectObjects(scene.children.filter(o => o !== game.group), true).find(h => shown(h.object) && !h.object.userData.avatar && h.object !== marker
     && !h.object.isSprite && !(h.object.material && h.object.material.blending === THREE.AdditiveBlending));
   if (!hit) return null;
   if (hit.object.userData.poolSwap) return { swap: true };
