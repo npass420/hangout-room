@@ -9,7 +9,7 @@
 //     .userData.middle   drop
 //     .userData.bottom   how far below the hanging point the bottom cap ends
 //     .userData.tip      how far below the hanging point the tassel ends
-//     .userData.glow     (on the halo: the room's drawing keeps it out of reflections)
+//     (a warm red light inside each one lights what's round it)
 //     .userData.tick(dt, t)   a slow, slight sway
 //   build()   the Workshop's look at it
 // =====================================================================================================================
@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { make } from './materials.js';
 
 const RIBS = 16;
-let silkTex = null, haloTex = null;
+let silkTex = null;
 function silkPicture() {   // (the light through the silk: each panel brightest in its middle, darker at the ribs, brightest round the waist)
   if (silkTex) return silkTex;
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
@@ -28,7 +28,7 @@ function silkPicture() {   // (the light through the silk: each panel brightest 
     const waist = 0.45 + 0.55 * Math.sin(v * Math.PI);           // (the middle glows most)
     const fleck = 0.92 + 0.08 * Math.sin(x * 1.7 + y * 2.3) * Math.sin(x * 0.37 - y * 0.91);   // (the silk's mottle)
     const k = Math.min(1, panel * waist * fleck * 1.1), i = (y * 512 + x) * 4;
-    d[i] = 255 * k; d[i + 1] = (70 + 130 * k * k) * k; d[i + 2] = (30 + 40 * k * k) * k; d[i + 3] = 255;
+    d[i] = 255 * k; d[i + 1] = (28 + 95 * k * k * k) * k; d[i + 2] = (10 + 22 * k * k * k) * k; d[i + 3] = 255;   // (deep red, warming to orange only at its brightest)
   }
   g.putImageData(img, 0, 0);
   silkTex = new THREE.CanvasTexture(c);
@@ -46,7 +46,7 @@ function paperPicture() {   // (the tall lantern's red paper: fine ribs round it
     const glow = 0.35 + 0.65 * Math.pow(Math.sin(v * Math.PI), 1.4);
     const fiber = 0.94 + 0.06 * Math.sin(x * 0.9 + y * 0.31) * Math.sin(x * 0.23 - y * 1.7);
     const k = Math.min(1, rib * glow * fiber * 1.08), i = (y * 256 + x) * 4;
-    d[i] = 255 * k; d[i + 1] = (60 + 150 * k * k) * k; d[i + 2] = (25 + 45 * k * k) * k; d[i + 3] = 255;
+    d[i] = 255 * k; d[i + 1] = (28 + 95 * k * k * k) * k; d[i + 2] = (10 + 22 * k * k * k) * k; d[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   paperTex = new THREE.CanvasTexture(c);
@@ -68,16 +68,6 @@ function bandPicture() {   // (a patterned gold band round the tall lantern's bl
   bandTex.wrapS = THREE.RepeatWrapping;
   return bandTex;
 }
-function haloPicture() {
-  if (haloTex) return haloTex;
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d'), grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grd.addColorStop(0, 'rgba(255,110,60,0.35)'); grd.addColorStop(0.45, 'rgba(255,70,40,0.1)'); grd.addColorStop(1, 'rgba(255,60,30,0)');
-  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
-  haloTex = new THREE.CanvasTexture(c);
-  haloTex.colorSpace = THREE.SRGBColorSpace;
-  return haloTex;
-}
 
 export function lantern({ drop = 0.6, r = 0.12, tall = 1, paper = false } = {}) {
   if (paper) return paperLantern({ drop, r, tall });
@@ -87,7 +77,7 @@ export function lantern({ drop = 0.6, r = 0.12, tall = 1, paper = false } = {}) 
   const black = make('Wood, black lacquer'), gold = make('Gold, polished');
   // the silk
   const silk = new THREE.Mesh(new THREE.SphereGeometry(r, 64, 32, 0, Math.PI * 2, 0.18, Math.PI - 0.36),
-    new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: 0.75, emissive: 0xffffff, emissiveMap: silkPicture(), emissiveIntensity: 1.25 }));
+    new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: 0.75, emissive: 0xffffff, emissiveMap: silkPicture(), emissiveIntensity: 0.8 }));
   silk.scale.y = 0.86 * tall;
   body.add(silk);
   // the ribs, dark and fine, top to bottom
@@ -138,10 +128,9 @@ export function lantern({ drop = 0.6, r = 0.12, tall = 1, paper = false } = {}) 
   tassel.position.y = collar.position.y - r * 0.08 - tasselLen / 2;
   body.add(knot, collar, tassel);
   // a soft red glow round it, drawn (no bloom in the room)
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloPicture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  halo.scale.set(r * 4.2, r * 4.2 * Math.max(1, tall * 0.8), 1);
-  halo.userData.glow = true;
-  body.add(halo);
+  // the glow: a real warm red light inside (no drawn halo), washing the ceiling, the walls and the people near it
+  const inner = new THREE.PointLight(0xff4a22, 1.6 * r / 0.1 * Math.sqrt(tall), 3.5, 2);
+  body.add(inner);
   body.position.y = -drop;
   root.traverse(o => { if (o.isMesh) o.castShadow = false; });
   root.userData.middle = drop;
@@ -168,7 +157,7 @@ function paperLantern({ drop, r, tall }) {
     pts.push(new THREE.Vector2(Math.max(capR * 0.98, r * Math.pow(1 - Math.pow(t, 5), 1 / 5)), y));
   }
   const paperMesh = new THREE.Mesh(new THREE.LatheGeometry(pts, 64),
-    new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: 0.8, emissive: 0xffffff, emissiveMap: paperPicture(), emissiveIntensity: 1.25 }));
+    new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: 0.8, emissive: 0xffffff, emissiveMap: paperPicture(), emissiveIntensity: 0.8 }));
   body.add(paperMesh);
   const seam = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p.x * 1.004, p.y, 0))), 40, r * 0.008, 4),
     new THREE.MeshStandardMaterial({ color: 0x2a0604, roughness: 0.6 }));
@@ -214,10 +203,9 @@ function paperLantern({ drop, r, tall }) {
     new THREE.MeshStandardMaterial({ color: 0x8a0c12, roughness: 0.7, emissive: 0x3a0406, side: THREE.DoubleSide }));
   tassel.position.y = collar.position.y - r * 0.07 - tasselLen / 2;
   body.add(bead, collar, tassel);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloPicture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  halo.scale.set(r * 4.2, r * 4.2 * tall * 0.9, 1);
-  halo.userData.glow = true;
-  body.add(halo);
+  // the glow: a real warm red light inside (no drawn halo), washing the ceiling, the walls and the people near it
+  const inner = new THREE.PointLight(0xff4a22, 1.6 * r / 0.1 * Math.sqrt(tall), 3.5, 2);
+  body.add(inner);
   body.position.y = -drop;
   root.traverse(o => { if (o.isMesh) o.castShadow = false; });
   root.userData.middle = drop;

@@ -266,7 +266,7 @@ export function make(name) {
           const fiber = r() * 0.5 + 0.75;
           const k = fiber * (1 - 0.32 * diamond - 0.25 * dot);
           const i = (y * w + x) * 4;
-          d[i] = 50 * k; d[i + 1] = 9 * k; d[i + 2] = 13 * k; d[i + 3] = 255;
+          d[i] = 74 * k; d[i + 1] = 13 * k; d[i + 2] = 19 * k; d[i + 3] = 255;
         }
         g.putImageData(img, 0, 0);
       });

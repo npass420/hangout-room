@@ -91,13 +91,13 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
 
   // ---------- The aim streams and the aim dot ----------
   // ---------- The aim streams: small glowing dots flowing along each path (the cue ball's, then the ball it hits) ----------
-  const STREAM_GAP = 0.016, STREAM_SPEED = 0.22, STREAM_SIZE = 0.0075, STREAM_MAX = 420;   // (m, m/s, m, dots)
+  const STREAM_DENSITY = 38, STREAM_SIZE = 0.0065, STREAM_MAX = 160;   // (particles a meter of path, their size (m), most at once)
   const CUE_GLOW = '#bfe6ff';
   const glowOf = n => n === 8 ? '#d8dcf0' : COLORS[n > 8 ? n - 8 : n];   // (the ball's own color; the 8 can't glow black: pale silver)
   const streamMat = () => new THREE.ShaderMaterial({
     uniforms: { color: { value: new THREE.Color() }, size: { value: STREAM_SIZE }, scale: { value: 500 } },
-    vertexShader: `attribute float alpha; varying float vA; uniform float size, scale;
-      void main() { vA = alpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.5, size * scale / -mv.z); }`,
+    vertexShader: `attribute float alpha; attribute float psize; varying float vA; uniform float size, scale;
+      void main() { vA = alpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.5, size * psize * scale / -mv.z); }`,
     fragmentShader: `uniform vec3 color; varying float vA;
       void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
         float glow = pow(1.0 - d, 1.6), core = smoothstep(0.5, 0.0, d);
@@ -108,7 +108,9 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     const geo = new THREE.BufferGeometry();
     const posA = new THREE.BufferAttribute(new Float32Array(STREAM_MAX * 3), 3), alphaA = new THREE.BufferAttribute(new Float32Array(STREAM_MAX), 1);
     posA.setUsage(THREE.DynamicDrawUsage); alphaA.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('position', posA); geo.setAttribute('alpha', alphaA);
+    const sizeA = new THREE.BufferAttribute(new Float32Array(STREAM_MAX).fill(1), 1);
+    geo.setAttribute('position', posA); geo.setAttribute('alpha', alphaA); geo.setAttribute('psize', sizeA);
+    for (let i = 0; i < STREAM_MAX; i++) sizeA.setX(i, 0.45 + 0.75 * ((i * 0.618034) % 1));   // (big and small motes)
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 10);
     const pts = new THREE.Points(geo, streamMat());
     pts.layers.set(1); pts.renderOrder = 5; pts.visible = false; pts.frustumCulled = false;
@@ -126,16 +128,24 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
         pts.visible = total > 0.005;
       },
       hide() { pts.visible = false; path = null; },
-      tick(t) {
+      tick(t) {   // (a loose stream of motes drifting along the path, each at its own pace, weaving a little, twinkling)
         if (!pts.visible || !path) return;
         pts.material.uniforms.scale.value = window.innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360));
-        const off = (t * STREAM_SPEED) % STREAM_GAP;
-        let k = 0, seg = 1;
-        for (let s = off; s < total && k < STREAM_MAX; s += STREAM_GAP, k++) {
-          while (seg < path.length - 1 && cum[seg] < s) seg++;
-          const a = path[seg - 1], b = path[seg], L = cum[seg] - cum[seg - 1], f = L > 0 ? (s - cum[seg - 1]) / L : 0;
-          posA.setXYZ(k, a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f);
-          alphaA.setX(k, Math.min(1, s / 0.03) * Math.min(1, (total - s) / endFade) * 0.85);   // (fades in at the start, out at the end)
+        const n = Math.min(STREAM_MAX, Math.max(10, Math.round(total * STREAM_DENSITY)));
+        let k = 0;
+        for (let i = 0; i < n; i++) {
+          const h1 = (i * 0.618034) % 1, h2 = (i * 0.414214 + 0.3) % 1;
+          const speed = 0.22 + 0.22 * h2;
+          const sAt = (t * speed + h1 * total) % total;
+          let seg = 1;
+          while (seg < path.length - 1 && cum[seg] < sAt) seg++;
+          const a = path[seg - 1], b = path[seg], L = cum[seg] - cum[seg - 1], f = L > 0 ? (sAt - cum[seg - 1]) / L : 0;
+          const dx = L > 0 ? (b.x - a.x) / L : 0, dz = L > 0 ? (b.z - a.z) / L : 0;
+          const side = Math.sin(t * 2.1 + i * 1.7) * 0.0028 * Math.min(1, sAt / 0.08), up = Math.sin(t * 2.9 + i * 2.3) * 0.002;   // (weaving, calmer near the ball)
+          posA.setXYZ(k, a.x + (b.x - a.x) * f - dz * side, a.y + (b.y - a.y) * f + up, a.z + (b.z - a.z) * f + dx * side);
+          const twinkle = 0.6 + 0.4 * Math.sin(t * 6.5 + i * 4.1);
+          alphaA.setX(k, Math.min(1, sAt / 0.05) * Math.min(1, (total - sAt) / endFade) * twinkle * 0.8);
+          k++;
         }
         geo.setDrawRange(0, k);
         posA.needsUpdate = true; alphaA.needsUpdate = true;
@@ -155,6 +165,7 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     const posA = new THREE.BufferAttribute(new Float32Array(POOL_N * 3), 3), alphaA = new THREE.BufferAttribute(new Float32Array(POOL_N), 1);
     posA.setUsage(THREE.DynamicDrawUsage);
     dot.geometry.setAttribute('position', posA); dot.geometry.setAttribute('alpha', alphaA);
+    dot.geometry.setAttribute('psize', new THREE.BufferAttribute(new Float32Array(POOL_N).fill(1), 1));
     alphaA.setUsage(THREE.DynamicDrawUsage);
     dot.material.uniforms.color.value.set(CUE_GLOW);
     dot.material.uniforms.size.value = STREAM_SIZE * 0.7;

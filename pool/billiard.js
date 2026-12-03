@@ -113,7 +113,7 @@ for (const w of WALLS) {
 }
 
 // ---------- The light: dim and warm, the lanterns doing the real work over the table ----------
-scene.add(new THREE.HemisphereLight(0xffe2c4, 0x1c0f08, 0.55));
+scene.add(new THREE.HemisphereLight(0xffe2c4, 0x2a1208, 0.95));   // (enough to see the walls and the carpet in the dark red)
 const shadowSize = PHONE ? 512 : 1024;
 const lanterns = [];
 for (const { x: lx, r, tall, paper } of LANTERNS) {
@@ -394,7 +394,7 @@ setupMute(document.getElementById('mute'));
 // ---------- You ----------
 const hint = document.getElementById('hint');
 hint.textContent = PHONE ? 'Drag to look · tap the floor to walk · tap the table to play'
-                         : 'Right-drag to look · W A S D to walk · click the table to play · ⌨ top left for every key';
+                         : 'Right-drag to look · W A S D to walk · click the table to play · ⌨ bottom right for every key';
 const arrived = takeSwap(KEY);
 const me = { x: -4.6, z: 4.6, tx: null, tz: null, phase: 0, moving: 0 };   // (by the 8 ball button, unless you swapped in somewhere)
 let yaw = -Math.PI / 4, pitch = -0.12;                                         // (looking across at the table)
