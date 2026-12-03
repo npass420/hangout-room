@@ -491,9 +491,9 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   // ---------- The holodeck window (🌌): the scenes, and (here) your own pictures to try ----------
   const css = document.createElement('style');
   css.textContent = `
-    #keysBtn { left: 16px; top: 16px; font-size: 19px; }
+    #keysBtn { right: 66px; bottom: 16px; font-size: 19px; }   /* (just left of the ☰ menu) */
     #keysBtn.on, #holoBtn.on, #exitBtn.on { background: rgba(233,201,143,0.92); color: #2a1c10; }
-    #keysCard { position: fixed; left: 16px; top: 66px; z-index: 15; display: none; max-height: calc(100vh - 150px); overflow-y: auto;
+    #keysCard { position: fixed; right: 16px; bottom: 66px; z-index: 15; display: none; max-height: calc(100vh - 150px); overflow-y: auto;
       padding: 14px 18px; border-radius: 16px; background: rgba(20,16,12,0.9); color: #f3e6cf; font-size: 14px; line-height: 1.5;
       box-shadow: 0 4px 16px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(201,162,39,0.6); }
     #keysCard.up { display: block; }
@@ -511,7 +511,8 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
     #holoCard .it { padding: 4px 9px; border-radius: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #holoCard .it:hover { background: rgba(233,201,143,0.18); }
     #holoCard .it.on { background: rgba(233,201,143,0.92); color: #2a1c10; }
-    #holoCard .sub { font-size: 12px; opacity: 0.65; margin-top: 6px; }`;
+    #holoCard .sub { font-size: 12px; opacity: 0.65; margin-top: 6px; }
+  @media (max-width: 700px) { #keysBtn { right: 58px; bottom: 8px; } #keysCard { right: 8px; bottom: 56px; } }`;
   document.head.appendChild(css);
   const holoBtn = document.createElement('button');
   holoBtn.id = 'holoBtn'; holoBtn.className = 'corner'; holoBtn.title = 'Holodeck (H)'; holoBtn.textContent = '🌌';

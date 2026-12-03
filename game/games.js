@@ -571,16 +571,17 @@ const builder = makeBuilder({ scene, camera, canvas, TILE, HX, HZ, RH, onEdit(on
 // ---------- The keys page: the ⌨ button (top left) opens a card with every key, and closes it again ----------
 const keysCss = document.createElement('style');
 keysCss.textContent = `
-  #keysBtn { left: 16px; top: 16px; font-size: 19px; }
+  #keysBtn { right: 66px; bottom: 16px; font-size: 19px; }   /* (just left of the ☰ menu) */
   #keysBtn.on { background: rgba(233,201,143,0.92); color: #2a1c10; }
-  #keysCard { position: fixed; left: 16px; top: 66px; z-index: 15; display: none; max-height: calc(100vh - 150px); overflow-y: auto;
+  #keysCard { position: fixed; right: 16px; bottom: 66px; z-index: 15; display: none; max-height: calc(100vh - 150px); overflow-y: auto;
     padding: 14px 18px; border-radius: 16px; background: rgba(20,16,12,0.9); color: #f3e6cf; font-size: 14px; line-height: 1.5;
     box-shadow: 0 4px 16px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(201,162,39,0.6); }
   #keysCard.up { display: block; }
   #keysCard h4 { margin: 8px 0 4px; color: #ffd36a; font-size: 14px; letter-spacing: 0.05em; }
   #keysCard h4:first-child { margin-top: 0; }
   #keysCard td { padding: 1px 0; vertical-align: top; }
-  #keysCard td:first-child { padding-right: 14px; white-space: nowrap; color: #ffe6a0; font-weight: 600; }`;
+  #keysCard td:first-child { padding-right: 14px; white-space: nowrap; color: #ffe6a0; font-weight: 600; }
+  @media (max-width: 700px) { #keysBtn { right: 58px; bottom: 8px; } #keysCard { right: 8px; bottom: 56px; } }`;
 document.head.appendChild(keysCss);
 const KEYS = [
   ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'],
@@ -602,7 +603,7 @@ const KEYS = [
     ['🗑', 'Delete a save (asks first)'], ['Unsaved', 'Always at the top: the build from before the last clear or load']]]
 ];
 const keysBtn = document.createElement('button');
-keysBtn.id = 'keysBtn'; keysBtn.className = 'corner'; keysBtn.title = 'Keys'; keysBtn.textContent = '⌨';
+keysBtn.id = 'keysBtn'; keysBtn.className = 'corner'; keysBtn.title = 'Instructions'; keysBtn.textContent = '⌨';
 const keysCard = document.createElement('div');
 keysCard.id = 'keysCard';
 keysCard.innerHTML = KEYS.map(([head, rows]) => `<h4>${head}</h4><table>${rows.map(([k, w]) => `<tr><td>${k}</td><td>${w}</td></tr>`).join('')}</table>`).join('');

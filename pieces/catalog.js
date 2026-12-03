@@ -24,7 +24,9 @@ export const OBJECTS = {
     'Pool table (black and red)': 'pooltable.js',
     'Pool set (balls, cue, triangle, chalk)': 'poolset.js',
     'Silk lantern (sways)': 'silklantern.js',
-    'Cue rack': 'cuerack.js',
+    'Round lanterns (small, tall, small)': 'roundlantern.js',
+    'Cue rack (black, seven cues)': 'cuerack.js',
+    'Score counter': 'scorecounter.js',
     '8 ball button (3x close-up)': 'swapbutton.js'
   },
   'Rooms': {

@@ -1,77 +1,74 @@
 // =====================================================================================================================
 // >>>>> START OF FILE: HangoutRoom/pieces/cuerack.js <<<<<
-// The wall cue rack: a polished mahogany board with an arched top, six cues standing in it (their butts in a cupped
-// rest near the floor, their shafts held in a notched bar up top), the wooden triangle hung on a brass peg beside
-// them, and a little shelf with two cubes of chalk.
+// The cue rack, after Nate's Kindroid cue rack: a tall glossy black panel with a round arched top, a raised black
+// molding round its edge with a thin gold line inside it, standing on a stepped black base trimmed with a gold line.
+// Seven black and red cues (pieces/poolset.js) stand on the base in gold cups, held up top by a black bar with gold
+// collars between them; a cube of red chalk sits on the base beside them.
 //   cueRack()   the rack against a wall: its back on z = 0, facing +z, standing on the floor (y = 0), centered
 //   build()     the Workshop's look at it
 // =====================================================================================================================
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { make } from './materials.js';
-import { cue, triangle, chalk, CUE_LEN } from './poolset.js';
+import { cue, chalk } from './poolset.js';
 
-const W = 1.05, BOTTOM = 0.32, TOP = 2.02, T = 0.028;   // the board: width, its bottom and top off the floor, its thickness
-const CUES = 6, SPACING = 0.1, CUES_X = -0.14;          // the cues, and where their group's middle is
+const W = 0.62, BASE_H = 0.095, STRAIGHT = 1.45, T = 0.03;   // the panel's width, the base's height, the panel's straight part, its thickness
+const CUES = 7, SPACING = 0.07, CUE_Z = 0.075, BAR_Y = 1.22;
 
 export function cueRack() {
   const g = new THREE.Group();
-  const wood = make('Mahogany, polished'), brass = make('Brass, old');
-  // the board, its top arched
+  const black = make('Wood, black lacquer'), gold = make('Gold, polished');
+  const add = (m, x, y, z) => { m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  // the stepped base, a gold line round the lower step
+  add(new THREE.Mesh(new RoundedBoxGeometry(W + 0.16, 0.06, 0.17, 3, 0.01), black), 0, 0.03, 0.085);
+  add(new THREE.Mesh(new RoundedBoxGeometry(W + 0.1, 0.036, 0.145, 3, 0.008), black), 0, 0.06 + 0.018, 0.0725);
+  add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.162, 0.003, 0.003), gold), 0, 0.045, 0.171);
+  for (const s of [-1, 1]) { const side = add(new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.003, 0.17), gold), s * (W / 2 + 0.081), 0.045, 0.085); side.castShadow = false; }
+  // the panel: straight sides and a round arched top
   const shape = new THREE.Shape();
-  const h = TOP - BOTTOM, arch = 0.12;
-  shape.moveTo(-W / 2, 0); shape.lineTo(W / 2, 0); shape.lineTo(W / 2, h - arch);
-  shape.quadraticCurveTo(0, h + arch, -W / 2, h - arch); shape.lineTo(-W / 2, 0);
-  const board = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: T - 0.008, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.006, bevelSegments: 3 }), wood);
-  board.position.set(0, BOTTOM, 0.004);
-  board.castShadow = board.receiveShadow = true;
-  g.add(board);
-  // the butt rest: a ledge with a cup for each cue
-  const restY = BOTTOM + 0.07;
-  const rest = new THREE.Mesh(new RoundedBoxGeometry(SPACING * CUES + 0.06, 0.035, 0.1, 3, 0.01), wood);
-  rest.position.set(CUES_X, restY - 0.0175, T + 0.05);
-  rest.castShadow = true;
-  g.add(rest);
-  // the holder bar up top, notched for each cue (the notches are dark rounded cuts)
-  const barY = BOTTOM + 1.25;
-  const bar = new THREE.Mesh(new RoundedBoxGeometry(SPACING * CUES + 0.06, 0.05, 0.075, 3, 0.012), wood);
-  bar.position.set(CUES_X, barY, T + 0.0375);
-  bar.castShadow = true;
-  g.add(bar);
-  const notch = new THREE.MeshStandardMaterial({ color: 0x1a0805, roughness: 0.6 });
+  shape.moveTo(-W / 2, 0); shape.lineTo(W / 2, 0); shape.lineTo(W / 2, STRAIGHT);
+  shape.absarc(0, STRAIGHT, W / 2, 0, Math.PI, false); shape.lineTo(-W / 2, 0);
+  const panel = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: T - 0.008, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.005, bevelSegments: 3, curveSegments: 48 }), black);
+  add(panel, 0, BASE_H, 0.004);
+  // the raised molding round the edge, and the gold line just inside it
+  const edge = (inset) => {
+    const pts = [], r = W / 2 - inset;
+    pts.push(new THREE.Vector3(-r, 0.03, 0));
+    for (let i = 0; i <= 40; i++) { const a = Math.PI - Math.PI * i / 40; pts.push(new THREE.Vector3(Math.cos(a) * r, STRAIGHT + Math.sin(a) * r, 0)); }
+    pts.push(new THREE.Vector3(r, 0.03, 0));
+    return new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05);
+  };
+  add(new THREE.Mesh(new THREE.TubeGeometry(edge(0.03), 160, 0.009, 8), black), 0, BASE_H, T);
+  const line = add(new THREE.Mesh(new THREE.TubeGeometry(edge(0.052), 160, 0.0022, 6), gold), 0, BASE_H, T);
+  line.castShadow = false;
+  // the cues, standing in gold cups on the base
+  const top = BASE_H;
   for (let i = 0; i < CUES; i++) {
-    const x = CUES_X + (i - (CUES - 1) / 2) * SPACING, lean = 0.012;
+    const x = (i - (CUES - 1) / 2) * SPACING;
     const c = cue();
-    c.position.set(x, restY, T + 0.045);
-    c.rotation.x = -lean;   // (leaning back against the bar a touch)
+    c.position.set(x, top, CUE_Z);
+    c.rotation.y = i * 1.3;   // (each turned its own way, so the inlays don't all line up)
     g.add(c);
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.004, 24), notch);
-    cup.position.set(x, restY + 0.0005, T + 0.045);
-    g.add(cup);
-    const n = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.052, 20), notch);
-    n.position.set(x, barY, T + 0.075 - 0.01);
-    g.add(n);
+    const cup = add(new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.017, 0.016, 24, 1, true), gold), x, top + 0.008, CUE_Z);
+    cup.material = gold;
   }
-  // the triangle on its brass peg
-  const pegX = 0.36, pegY = BOTTOM + 1.05;
-  const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 16), brass);
-  peg.rotation.x = Math.PI / 2; peg.position.set(pegX, pegY, T + 0.035);
-  const pegEnd = new THREE.Mesh(new THREE.SphereGeometry(0.013, 16, 12), brass);
-  pegEnd.position.set(pegX, pegY, T + 0.07);
-  g.add(peg, pegEnd);
-  const tri = triangle();
-  tri.rotation.set(Math.PI / 2, 0, 0);   // (standing up against the board, a corner up, hung from it)
-  tri.rotation.order = 'XYZ';
-  tri.rotateY(Math.PI / 3);   // (spun so one corner points up, over the peg)
-  tri.position.set(pegX, pegY - 0.215, T + 0.012);
-  g.add(tri);
-  // the chalk shelf
-  const shelfY = BOTTOM + 0.62;
-  const shelf = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.022, 0.08, 3, 0.008), wood);
-  shelf.position.set(pegX, shelfY, T + 0.04);
-  shelf.castShadow = true;
-  g.add(shelf);
-  for (const dx of [-0.04, 0.035]) { const k = chalk(); k.position.set(pegX + dx, shelfY + 0.011, T + 0.045); k.rotation.y = dx * 6; g.add(k); }
+  // the bar up top that holds them, gold collars between the cues, black brackets into the panel at each end
+  const barLen = SPACING * CUES + 0.02;
+  const bar = add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, barLen, 20), black), 0, BAR_Y, CUE_Z - 0.022);
+  bar.rotation.z = Math.PI / 2;
+  for (let i = 0; i <= CUES; i++) {
+    const x = (i - CUES / 2) * SPACING;
+    const col = add(new THREE.Mesh(new THREE.CylinderGeometry(0.0145, 0.0145, 0.014, 20), gold), x, BAR_Y, CUE_Z - 0.022);
+    col.rotation.z = Math.PI / 2;
+  }
+  for (const s of [-1, 1]) {
+    const br = add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, CUE_Z - 0.022 - T, 16), black), s * barLen / 2, BAR_Y, T + (CUE_Z - 0.022 - T) / 2);
+    br.rotation.x = Math.PI / 2;
+  }
+  // the red chalk on the base
+  const k = chalk(true);
+  k.position.set(W / 2 + 0.03, 0.096, 0.1); k.rotation.y = 0.4;
+  g.add(k);
   return g;
 }
 
