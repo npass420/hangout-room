@@ -18,7 +18,7 @@ export const LIST = {
   'Fabric': ['Velvet, black stardust'],
   'Billiards': ['Billiard cloth, red', 'Billiard cloth, green', 'Lacquer, piano black', 'Lacquer, red', 'Mahogany, polished', 'Mahogany burl', 'Brass, old', 'Leather, black', 'Mother of pearl', 'Maple, satin', 'Ebony',
     'Walnut planks', 'Damask, oxblood', 'Pressed tin, bronze',
-    'Wood, black lacquer', 'Wood, black satin', 'Carved panel, black and red', 'Damask, red', 'Pressed tin, black', 'Carpet, oxblood', 'Crystal, red sparkle', 'Cue inlay, red sparkle']
+    'Wood, black lacquer', 'Wood, black satin', 'Wood, black oak slats', 'Carved panel, black and red', 'Damask, red', 'Pressed tin, black', 'Carpet, oxblood', 'Crystal, red sparkle', 'Cue inlay, red sparkle']
 };
 
 const loader = new THREE.TextureLoader();
@@ -246,6 +246,8 @@ export function make(name) {
       return new THREE.MeshPhysicalMaterial({ map: picture('textures/wood_black.jpg'), roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 });
     case 'Wood, black satin':     // (the same black wood, a softer satin finish: the wall paneling)
       return new THREE.MeshPhysicalMaterial({ map: picture('textures/wood_black.jpg'), roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.25 });
+    case 'Wood, black oak slats':   // (your black oak tile: fine grain with warm flecks, a low satin finish; the billiard room's ceiling slats)
+      return new THREE.MeshPhysicalMaterial({ map: picture('textures/wood_slat_black.jpg'), roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.35 });
     case 'Carved panel, black and red':   // (your carved panel tile: black swirls standing up off a red ground; the wainscot's inset panels)
       return new THREE.MeshPhysicalMaterial({ map: picture('textures/carved_panel.jpg'), bumpMap: picture('textures/carved_panel_bump.jpg', false), bumpScale: 2.2,
         roughness: 0.45, clearcoat: 0.7, clearcoatRoughness: 0.15 });

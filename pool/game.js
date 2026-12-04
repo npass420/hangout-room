@@ -91,8 +91,8 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
 
   // ---------- The aim streams and the aim dot ----------
   // ---------- The aim streams: small glowing dots flowing along each path (the cue ball's, then the ball it hits) ----------
-  const STREAM_DENSITY = 38, STREAM_SIZE = 0.0065, STREAM_MAX = 160;   // (particles a meter of path, their size (m), most at once)
-  const CUE_GLOW = '#bfe6ff';
+  const STREAM_DENSITY = 38, STREAM_SIZE = 0.0075, STREAM_MAX = 160;   // (particles a meter of path, their size (m), most at once)
+  const CUE_GLOW = '#ffc45c';   // (warm gold)
   const glowOf = n => n === 8 ? '#d8dcf0' : COLORS[n > 8 ? n - 8 : n];   // (the ball's own color; the 8 can't glow black: pale silver)
   const streamMat = () => new THREE.ShaderMaterial({
     uniforms: { color: { value: new THREE.Color() }, size: { value: STREAM_SIZE }, scale: { value: 500 } },
@@ -101,7 +101,7 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     fragmentShader: `uniform vec3 color; varying float vA;
       void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
         float glow = pow(1.0 - d, 1.6), core = smoothstep(0.5, 0.0, d);
-        gl_FragColor = vec4((color * 1.5 + vec3(core * 0.55)) * glow * vA, 1.0); }`,
+        gl_FragColor = vec4((color * 1.6 + vec3(1.0, 0.9, 0.7) * core * 0.6) * glow * vA, 1.0); }`,   // (a gold-white core)
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
   });
   function makeStream() {
@@ -123,7 +123,7 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
         path = list.map(p => new THREE.Vector3(p[0], Y0 + p[1], p[2]));
         cum = [0]; for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + path[i].distanceTo(path[i - 1]));
         total = cum[cum.length - 1];
-        const c = new THREE.Color(color); c.lerp(new THREE.Color(1, 1, 1), 0.18);
+        const c = new THREE.Color(color); c.lerp(new THREE.Color(1, 0.95, 0.85), 0.1);
         pts.material.uniforms.color.value.copy(c);
         pts.visible = total > 0.005;
       },
@@ -143,7 +143,7 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
           const dx = L > 0 ? (b.x - a.x) / L : 0, dz = L > 0 ? (b.z - a.z) / L : 0;
           const side = Math.sin(t * 2.1 + i * 1.7) * 0.0028 * Math.min(1, sAt / 0.08), up = Math.sin(t * 2.9 + i * 2.3) * 0.002;   // (weaving, calmer near the ball)
           posA.setXYZ(k, a.x + (b.x - a.x) * f - dz * side, a.y + (b.y - a.y) * f + up, a.z + (b.z - a.z) * f + dx * side);
-          const twinkle = 0.6 + 0.4 * Math.sin(t * 6.5 + i * 4.1);
+          const twinkle = 0.72 + 0.28 * Math.sin(t * 2.6 + i * 4.1);   // (a slow gold shimmer)
           alphaA.setX(k, Math.min(1, sAt / 0.05) * Math.min(1, (total - sAt) / endFade) * twinkle * 0.8);
           k++;
         }
@@ -169,25 +169,29 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     alphaA.setUsage(THREE.DynamicDrawUsage);
     dot.material.uniforms.color.value.set(CUE_GLOW);
     dot.material.uniforms.size.value = STREAM_SIZE * 0.7;
-    dot.layers.set(1);   // (the main view only: the ball cam gets a plain dot, camDot)
+    dot.layers.set(1);   // (the main view only: the ball cam gets its gold target, camDot)
     dot.frustumCulled = false; dot.renderOrder = 6;
   }
   dot.visible = false;
   group.add(dot);
-  // the ball cam's dot: just a small round glow on the spot, no particles
+  // the ball cam's target: a soft glowing gold pool on the spot, pulsing (the pool the main view's particles make, without the particles)
   const camDot = new THREE.Group();
-  {
-    const core = new THREE.Mesh(new THREE.CircleGeometry(R * 0.07, 24), new THREE.MeshBasicMaterial({ color: 0xe8fbff }));
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(190,240,255,0.9)'); gr.addColorStop(0.4, 'rgba(120,210,255,0.4)'); gr.addColorStop(1, 'rgba(80,170,255,0)');
-    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  const glowTex = (stops) => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    stops.forEach(([at, col]) => gr.addColorStop(at, col));
+    x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.4, R * 0.4), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    halo.position.z = -0.0002;
-    camDot.add(core, halo);
-    camDot.traverse(o => o.layers.set(2));   // (the ball cam only)
-  }
+    return tex;
+  };
+  const glowMat = map => new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const camGlow = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.6, R * 0.6), glowMat(glowTex([
+    [0, 'rgba(255,205,105,0.6)'], [0.35, 'rgba(255,185,75,0.28)'], [0.7, 'rgba(255,165,55,0.08)'], [1, 'rgba(255,150,50,0)']])));
+  const camCore = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.2, R * 0.2), glowMat(glowTex([
+    [0, 'rgba(255,248,220,1)'], [0.3, 'rgba(255,222,140,0.8)'], [0.65, 'rgba(255,190,80,0.25)'], [1, 'rgba(255,170,60,0)']])));
+  camCore.position.z = 0.0001;
+  camDot.add(camGlow, camCore);
+  camDot.traverse(o => o.layers.set(2));   // (the ball cam only)
   camDot.visible = false;
   group.add(camDot);
   const poolAt = { c: new THREE.Vector3(), n: new THREE.Vector3(1, 0, 0), u: new THREE.Vector3(), v: new THREE.Vector3() };
@@ -453,9 +457,11 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     const L = game.log;
     for (const e of pool.events) {
       if (e.type === 'hit') {
+        const breakHit = game.breaking && L.first < 0 && (e.a === 0 || e.b === 0) && e.speed > 2;   // (the cue ball into the rack on the break)
         if ((e.a === 0 || e.b === 0) && L.first < 0) L.first = e.a === 0 ? e.b : e.a;
         L.hit = true;
-        sfx.poolClack(Math.min(1, e.speed / 3));
+        if (breakHit) sfx.poolBreak(Math.min(1, e.speed / 6));
+        else sfx.poolClack(Math.min(1, e.speed / 3));
       } else if (e.type === 'cushion') {
         if (L.first >= 0) L.railAfter = true;
         sfx.poolCushion(Math.min(1, e.speed / 3));
@@ -856,6 +862,9 @@ export function makeGame({ scene, camera, canvas, renderer, T, myName, onExit, n
     const cueWas = meshes[0].m.visible, stickWas = stickHolder.visible;
     meshes[0].m.visible = false; stickHolder.visible = false;   // (nothing between the eye and the ball)
     camDot.visible = true;
+    { const p = Math.sin(performance.now() / 1000 * 2.8);   // (a slow gold pulse: the pool swells and brightens, then settles)
+      camCore.scale.setScalar(1 + 0.18 * p); camCore.material.opacity = 0.85 + 0.15 * p;
+      camGlow.scale.setScalar(1 + 0.1 * p); camGlow.material.opacity = 0.75 + 0.25 * p; }
     renderer.setScissorTest(true);
     renderer.setScissor(x, y, size, size); renderer.setViewport(x, y, size, size);
     renderer.render(scene, ballCam);

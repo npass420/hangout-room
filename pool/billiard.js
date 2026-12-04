@@ -2,16 +2,16 @@
 // >>>>> START OF FILE: HangoutRoom/pool/billiard.js <<<<<
 // The billiard room: a snug room off the Doodle Gallery (about 6 m by 5 m, a 3.2 m ceiling), reached by the 8 ball button
 // on the gallery's left wall near the back corner. Press it and the gallery flashes white and comes back as this room,
-// with you on the same spot; the same button in the same place here flashes you back (swap.js).
-//   The room:  dark and red, after Nate's Kindroid pictures: a deep oxblood carpet (drawn in code), a black embossed tin
-//              ceiling, deep red damask above black wood paneling with carved black and red panels, black lacquered
+// with you on the same spot; the same gold button in the middle of the back wall here flashes you back (swap.js).
+//   The room:  dark and red, after Nate's Kindroid pictures: a deep oxblood carpet (drawn in code), black wood slats on
+//              the ceiling, deep red damask above black wood paneling with carved black and red panels, black lacquered
 //              baseboards, chair rail (a thin gold line under it) and crown.
 //   The table: the modern black and red pool table (pieces/pooltable.js) in the middle, the balls racked for a game
 //              (pieces/poolset.js), three red silk lanterns (pieces/roundlantern.js) in a row over it, small, tall, small,
 //              hung high, each throwing a soft warm pool of light down onto the cloth, with real shadows under the balls.
 //   The walls: the black cue rack with seven black and red cues (pieces/cuerack.js) on the right wall, the score
-//              counter (pieces/scorecounter.js) on the left, the koi painting on the front wall and the pool balls painting
-//              on the back, each with a hidden light on it from the ceiling.
+//              counter (pieces/scorecounter.js) on the left, the bowling painting on the front wall (straight ahead as you come
+//              in), the koi and pool balls paintings on the end walls, each with a hidden light on it from the ceiling.
 // Everything a site room has: the name box (skipped when you swap in), snowmen walking about, chat, who's here, and the
 // ⌨ instructions bottom right. The game: pool/game.js.
 // =====================================================================================================================
@@ -27,7 +27,7 @@ import { swapTo, takeSwap } from '../swap.js';
 import { make } from '../pieces/materials.js';
 import { table, TABLE } from '../pieces/pooltable.js';
 import { makeGame } from './game.js';
-import { lantern } from '../pieces/roundlantern.js';
+import { lantern, LANTERN_RED } from '../pieces/roundlantern.js';
 import { scoreCounter } from '../pieces/scorecounter.js';
 import { cueRack } from '../pieces/cuerack.js';
 import { triangle } from '../pieces/poolset.js';
@@ -69,11 +69,20 @@ function surface(w, h, mat, x, y, z, rx, ry, tile) {   // (a flat surface facing
 }
 const floor = surface(HX * 2, HZ * 2, make('Carpet, oxblood'), 0, 0, 0, -Math.PI / 2, 0, 1.2);
 floor.userData.floor = true;
-surface(HX * 2, HZ * 2, make('Pressed tin, black'), 0, RH, 0, Math.PI / 2, 0, 0.6);
+// the ceiling: long black satin wood slats running the room's length, over a dark matte gap (a modern lounge ceiling)
+surface(HX * 2, HZ * 2, new THREE.MeshStandardMaterial({ color: 0x060404, roughness: 0.95 }), 0, RH, 0, Math.PI / 2, 0, 1);
+{
+  const SLAT_W = 0.05, SLAT_D = 0.045, GAP = 0.03, step = SLAT_W + GAP, n = Math.floor((HZ * 2) / step);
+  const geo = uvScale(new THREE.BoxGeometry(HX * 2, SLAT_D, SLAT_W), (HX * 2) / 1.2, 1);   // (the grain repeats every 1.2 m along each slat)
+  const slats = new THREE.InstancedMesh(geo, make('Wood, black oak slats'), n), m = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) slats.setMatrixAt(i, m.makeTranslation(0, RH - SLAT_D / 2 - 0.004, -HZ + (HZ * 2 - (n - 1) * step) / 2 + i * step));
+  slats.receiveShadow = true;
+  room.add(slats);
+}
 const WALLS = [   // (each wall: its middle, which way it faces, its length)
   { x: 0, z: -HZ, ry: 0, len: HX * 2 },            // the front wall
   { x: 0, z: HZ, ry: Math.PI, len: HX * 2 },       // the back wall (behind you as you come in)
-  { x: -HX, z: 0, ry: Math.PI / 2, len: HZ * 2 },  // the left wall (the 8 ball button)
+  { x: -HX, z: 0, ry: Math.PI / 2, len: HZ * 2 },  // the left wall
   { x: HX, z: 0, ry: -Math.PI / 2, len: HZ * 2 }   // the right wall (the cue rack)
 ];
 const damask = make('Damask, red'), paneling = make('Wood, black satin'), mahogany = make('Wood, black lacquer'), burl = make('Carved panel, black and red'), gold = make('Gold, polished');
@@ -115,7 +124,7 @@ for (const w of WALLS) {
 // ---------- The light: dim and warm, the lanterns doing the real work over the table ----------
 scene.add(new THREE.HemisphereLight(0xffe2c4, 0x2a1208, 0.95));   // (enough to see the walls and the carpet in the dark red)
 const shadowSize = PHONE ? 512 : 1024;
-const lanterns = [];
+const lanterns = [], lanternSpots = [];
 for (const { x: lx, r, tall, paper } of LANTERNS) {
   const below = paper ? r * tall + r * 0.32 + r * 0.55 * 0.22 : Math.cos(0.18) * r * 0.86 * tall + r * 0.26;   // (from a lantern's middle to its bottom's end: roundlantern.js)
   const l = lantern({ drop: RH - LANTERN_LOW - below, r, tall, paper });
@@ -131,9 +140,10 @@ for (const { x: lx, r, tall, paper } of LANTERNS) {
   spot.shadow.camera.near = 0.1; spot.shadow.camera.far = 3;
   spot.shadow.bias = -0.0003; spot.shadow.normalBias = 0.01; spot.shadow.radius = 4;
   scene.add(spot, spot.target);
+  lanternSpots.push(spot);
 }
 
-// ---------- On the walls: two paintings, the score counter ----------
+// ---------- On the walls: three paintings, the score counter ----------
 const artLoader = new THREE.TextureLoader();
 function painting(file, size, x, y, z, ry) {   // (a square oil painting in a glossy black frame with a gold lip, a hidden light from the ceiling on it)
   const g = new THREE.Group();
@@ -154,8 +164,9 @@ function painting(file, size, x, y, z, ry) {   // (a square oil painting in a gl
   light.target.position.set(x, y, z);
   scene.add(light, light.target);
 }
-painting('art_koi.jpg', 0.85, 0, 2.05, -HZ + 0.002, 0);            // (the front wall)
-painting('art_poolballs.jpg', 0.85, 0, 2.05, HZ - 0.002, Math.PI); // (the back wall)
+painting('art_bowling.jpg', 0.85, 0, 2.05, -HZ + 0.002, 0);                       // (the front wall: straight ahead as you come in, across the table)
+painting('art_koi.jpg', 0.85, -HX + 0.002, 2.05, -1.15, Math.PI / 2);             // (the left wall, toward the front, clear of the score counter)
+painting('art_poolballs.jpg', 0.85, HX - 0.002, 2.05, -1.15, -Math.PI / 2);       // (the right wall, toward the front, clear of the cue rack)
 const counter = scoreCounter();
 counter.position.set(-HX + 0.002, 1.62, 0); counter.rotation.y = Math.PI / 2;   // (the left wall, over the paneling)
 scene.add(counter);
@@ -207,8 +218,49 @@ scene.add(cues);
 
 // ---------- The 8 ball button: back to the gallery ----------
 const button = swapButton();
-button.position.set(-HX + 0.015, SWAP_SPOT.y, HZ - 0.45); button.rotation.y = SWAP_SPOT.ry;   // (this room's left wall, a step in from the back corner)
+button.position.set(0, SWAP_SPOT.y, HZ - 0.015); button.rotation.y = Math.PI;   // (the middle of the back wall: behind you as you come in)
 scene.add(button);
+
+// ---------- The lantern switch: a gold switch beside the button; each click turns the lanterns the next color, for everyone ----------
+const LANTERN_COLORS = [['Red', LANTERN_RED], ['Warm white', 0xffe8c4], ['Yellow', 0xffd23a], ['Orange', 0xff9a2e],
+                        ['Pink', 0xff5fa8], ['Purple', 0xb05cff], ['Blue', 0x3d8bff], ['Green', 0x3dff8a]];
+let lanternIndex = 0;
+const switchGlow = new THREE.MeshBasicMaterial({ color: LANTERN_RED, toneMapped: false });   // (the toggle glows the lanterns' color)
+{
+  const sw = new THREE.Group();
+  const plate = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.15, 0.015, 2, 0.004), gold);
+  plate.position.z = 0.0075;
+  const toggle = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.05, 0.02, 2, 0.005), switchGlow);
+  toggle.position.z = 0.016;
+  sw.add(plate, toggle);
+  sw.position.set(0.42, SWAP_SPOT.y, HZ - 0.015); sw.rotation.y = Math.PI;   // (the back wall, just right of the button as you face it)
+  sw.traverse(o => { if (o.isMesh) o.userData.lanternSwitch = true; });
+  scene.add(sw);
+}
+const tableWhite = new THREE.Color(0xfff0dc), tint = new THREE.Color();
+function setLanterns(i) {
+  lanternIndex = i;
+  const hex = LANTERN_COLORS[i][1];
+  for (const l of lanterns) l.userData.setColor(hex);
+  switchGlow.color.set(hex);
+  tint.set(hex);
+  for (const sp of lanternSpots) sp.color.copy(tableWhite).lerp(tint, 0.15);   // (the light on the cloth stays mostly white)
+}
+function nextLantern() {
+  if (!S.myName) return;
+  const i = (lanternIndex + 1) % LANTERN_COLORS.length;
+  set(ref(db, KEY + '/game/lantern'), i).catch(() => {});
+  setLanterns(i);
+  try { reflect(); } catch (e) {}
+  hooks.banner(`🏮 ${LANTERN_COLORS[i][0]}`, 1.5);
+  try { sfx.ping(); } catch (e) {}
+}
+onValue(ref(db, KEY + '/game/lantern'), snap => {   // (someone else flicked it, or it's how the room was left)
+  const i = snap.val();
+  if (!Number.isInteger(i) || i < 0 || i >= LANTERN_COLORS.length || i === lanternIndex) return;
+  setLanterns(i);
+  try { reflect(); } catch (e) {}
+});
 const flash = document.createElement('div');
 flash.style.cssText = 'position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; transition:opacity 0.25s; z-index:40;';
 document.body.appendChild(flash);
@@ -218,7 +270,7 @@ function swapBack() {
   leaving = true;
   try { sfx.ping(); } catch (e) {}
   flash.style.opacity = '1';
-  const spot = { x: +me.x.toFixed(2), z: +me.z.toFixed(2), yaw, pitch };
+  const spot = { x: +(SWAP_SPOT.x + 0.9).toFixed(2), z: +SWAP_SPOT.z.toFixed(2), yaw: -Math.PI / 2, pitch: -0.1 };   // (back in the gallery just in front of its button, facing into the room)
   setTimeout(() => {   // (off this room's list first, so you don't show in two rooms at once)
     let gone = false;
     const go = () => { if (!gone) { gone = true; swapTo('gallery', spot); } };
@@ -395,14 +447,10 @@ setupMute(document.getElementById('mute'));
 const hint = document.getElementById('hint');
 hint.textContent = PHONE ? 'Drag to look · tap the floor to walk · tap the table to play'
                          : 'Right-drag to look · W A S D to walk · click the table to play · ⌨ bottom right for every key';
-const arrived = takeSwap(KEY);
-const me = { x: -4.6, z: 4.6, tx: null, tz: null, phase: 0, moving: 0 };   // (by the 8 ball button, unless you swapped in somewhere)
-let yaw = -Math.PI / 4, pitch = -0.12;                                         // (looking across at the table)
-if (arrived && Number.isFinite(arrived.x) && Number.isFinite(arrived.z)) {
-  [me.x, me.z] = clampSpot(arrived.x, arrived.z);
-  if (Number.isFinite(arrived.yaw)) yaw = arrived.yaw;
-  if (Number.isFinite(arrived.pitch)) pitch = Math.max(-1.3, Math.min(1.3, arrived.pitch));
-}
+takeSwap(KEY);   // (always in at the same spot, however you came)
+const me = { x: 0, z: 0, tx: null, tz: null, phase: 0, moving: 0 };
+[me.x, me.z] = clampSpot(0, TABLE.OZ + 0.75);   // (the middle of the table's long side, a step back from the rail)
+let yaw = 0, pitch = -0.12;                      // (looking straight across the table at the bowling painting)
 function mySpot() {
   const x = me.tx != null ? me.tx : me.x, z = me.tz != null ? me.tz : me.z;
   return { x: +x.toFixed(2), z: +z.toFixed(2) };
@@ -449,7 +497,8 @@ document.head.appendChild(css);
 const KEYS = [
   ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Right-drag', 'Look around'],
     ['Scroll', 'Zoom'], ['R', 'Look straight ahead again'], ['Right-click', 'Close whatever\'s open']]],
-  ['The room', [['8 ball button', 'On the left wall near the back corner: back to the Doodle Gallery, on the same spot'],
+  ['The room', [['Gold 8 ball button', 'In the middle of the back wall: back to the Doodle Gallery'],
+    ['Lantern switch', 'Beside the button: the lanterns\' next color, for everyone'],
     ['Click the table', 'Play pool: Practice, or Two players taking turns']]],
   ['Pool', [['A D / right-drag / scroll', 'Free cam: walk round the table, look round, zoom'],
     ['Your turn', 'Starts in aiming: move the mouse to turn the cue (Shift: finer), click to set (back to free cam)'],
@@ -561,6 +610,7 @@ function pickUnder(e) {
     && !h.object.isSprite && !(h.object.material && h.object.material.blending === THREE.AdditiveBlending));
   if (!hit) return null;
   if (hit.object.userData.poolSwap) return { swap: true };
+  if (hit.object.userData.lanternSwitch) return { lanternSwitch: true };
   for (let o = hit.object; o; o = o.parent) if (o === poolTable) return { table: true };
   if (hit.object.userData.floor) return { floor: hit.point };
   return null;
@@ -590,7 +640,7 @@ window.addEventListener('pointermove', e => {
   lastX = e.clientX; lastY = e.clientY;
   if (!down && e.target === canvas && !PHONE) {
     const p = pickUnder(e);
-    canvas.style.cursor = p && (p.swap || p.table) ? 'pointer' : 'default';   // (the floor's only clickable on phones)
+    canvas.style.cursor = p && (p.swap || p.lanternSwitch || p.table) ? 'pointer' : 'default';   // (the floor's only clickable on phones)
   }
 });
 window.addEventListener('pointerup', e => {
@@ -602,6 +652,7 @@ window.addEventListener('pointerup', e => {
   const p = pickUnder(e);
   if (!p) return;
   if (p.swap) swapBack();
+  else if (p.lanternSwitch) nextLantern();
   else if (p.table) game.enter();
   else if (p.floor && e.pointerType === 'touch') walkTo(p.floor.x, p.floor.z);   // (tap to walk with a finger only; with a mouse it's W A S D)
 });

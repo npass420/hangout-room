@@ -126,6 +126,7 @@ function boing(from, to, { dur = 0.25, vol = 0.05, wob = 14, depth = 0.04, delay
   o.start(t0); o.stop(t0 + dur + 0.05); lfo.start(t0); lfo.stop(t0 + dur + 0.05);
 }
 const vary = () => 0.94 + Math.random() * 0.12;   // never quite the same twice
+let clackNext = 0;   // (when the next pool clack may sound: keeps a pile of hits crisp)
 let lastPat = 0;
 // The skee-ball rumble: one rolling hum shared by every ball on the lanes, its loudness and pitch following the fastest one
 let rum = null;
@@ -264,12 +265,30 @@ export const sfx = {
     tone(170 * vary(), { dur: 0.06, vol: 0.05 + 0.07 * k, slideTo: 120 });
     hiss({ dur: 0.022, vol: 0.03 + 0.05 * k, type: 'bandpass', f: 1500, q: 1.2 });
   },
-  poolClack(k = 1) {     // ball on ball: the heavy clack of solid resin, a crack with weight behind it
-    if (k < 0.02) return;
-    hiss({ dur: 0.016, vol: 0.09 * k, type: 'bandpass', f: 2100, q: 1.1, attack: 0.002 });   // (the crack)
-    tone(1150 * vary(), { dur: 0.075, vol: 0.1 * k, slideTo: 1000 });                         // (the ring of the resin)
-    tone(560 * vary(), { type: 'triangle', dur: 0.06, vol: 0.07 * k, slideTo: 480 });          // (its body)
-    tone(200 * vary(), { dur: 0.07, vol: 0.06 * k, slideTo: 140 });                           // (the weight)
+  poolClack(k = 1) {     // ball on ball: a sharp snap up front, then the heavy clack of solid resin with weight behind it
+    if (k < 0.02 || muted) return;
+    const c = audio(); if (!c) return;
+    const now = c.currentTime, at = Math.max(now, clackNext);   // (a pile of hits at once is spaced out a little so each one stays crisp)
+    if (at - now > 0.07) return;                                // (too many at once: the extras are dropped)
+    clackNext = at + 0.016;
+    const delay = at - now;
+    hiss({ dur: 0.009, vol: 0.14 * k, type: 'highpass', f: 3800, attack: 0.001, delay });             // (the snap)
+    hiss({ dur: 0.018, vol: 0.12 * k, type: 'bandpass', f: 2300, q: 1.1, attack: 0.001, delay });      // (the crack)
+    tone(1200 * vary(), { dur: 0.07, vol: 0.1 * k, slideTo: 1040, delay });                           // (the ring of the resin)
+    tone(580 * vary(), { type: 'triangle', dur: 0.055, vol: 0.07 * k, slideTo: 490, delay });          // (its body)
+    tone(200 * vary(), { dur: 0.07, vol: 0.06 * k, slideTo: 140, delay });                            // (the weight)
+  },
+  poolBreak(k = 1) {     // the break: one big full CRACK into the rack, then the balls scattering
+    if (muted) return;
+    const c = audio(); if (!c) return;
+    k = Math.max(0.4, k);
+    clackNext = c.currentTime + 0.035;   // (the scatter's clacks come in after it)
+    hiss({ dur: 0.014, vol: 0.32 * k, type: 'highpass', f: 3500, attack: 0.001 });              // (the snap)
+    hiss({ dur: 0.04, vol: 0.3 * k, type: 'bandpass', f: 2200, q: 0.9, attack: 0.001 });          // (the crack)
+    tone(1250 * vary(), { dur: 0.12, vol: 0.15 * k, slideTo: 1050 });                            // (the ring)
+    tone(620 * vary(), { type: 'triangle', dur: 0.1, vol: 0.13 * k, slideTo: 500 });              // (the body)
+    tone(170 * vary(), { dur: 0.18, vol: 0.13 * k, slideTo: 90 });                               // (the weight of the whole rack)
+    hiss({ dur: 0.2, vol: 0.035 * k, type: 'bandpass', f: 1800, q: 0.8, delay: 0.02 });           // (a short ring off the room)
   },
   poolCushion(k = 1) {   // off a cushion: a deep rubbery thump
     if (k < 0.02) return;

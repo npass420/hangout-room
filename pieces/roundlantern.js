@@ -11,12 +11,25 @@
 //     .userData.tip      how far below the hanging point the tassel ends
 //     (a warm red light inside each one lights what's round it)
 //     .userData.tick(dt, t)   a slow, slight sway
+//     .userData.setColor(hex) changes its color: the glow, the silk, the tassel and the light inside (red to start)
 //   build()   the Workshop's look at it
 // =====================================================================================================================
 import * as THREE from 'three';
 import { make } from './materials.js';
 
 const RIBS = 16;
+export const LANTERN_RED = 0xff3a14;   // (the lanterns' own color: deep red silk glowing warm)
+// sets a lantern's color: the glow through the silk or paper, the silk's own shade, the tassel and the light inside
+function tinter(glowMat, tasselMat, inner, extra = []) {
+  const c = new THREE.Color();
+  return hex => {
+    c.set(hex);
+    glowMat.emissive.copy(c); glowMat.color.copy(c).multiplyScalar(0.2);
+    tasselMat.color.copy(c).multiplyScalar(0.55); tasselMat.emissive.copy(c).multiplyScalar(0.22);
+    extra.forEach(m => m.color.copy(c).multiplyScalar(0.15));
+    inner.color.copy(c);
+  };
+}
 let silkTex = null;
 function silkPicture() {   // (the light through the silk: each panel brightest in its middle, darker at the ribs, brightest round the waist)
   if (silkTex) return silkTex;
@@ -28,7 +41,7 @@ function silkPicture() {   // (the light through the silk: each panel brightest 
     const waist = 0.45 + 0.55 * Math.sin(v * Math.PI);           // (the middle glows most)
     const fleck = 0.92 + 0.08 * Math.sin(x * 1.7 + y * 2.3) * Math.sin(x * 0.37 - y * 0.91);   // (the silk's mottle)
     const k = Math.min(1, panel * waist * fleck * 1.1), i = (y * 512 + x) * 4;
-    d[i] = 255 * k; d[i + 1] = (28 + 95 * k * k * k) * k; d[i + 2] = (10 + 22 * k * k * k) * k; d[i + 3] = 255;   // (deep red, warming to orange only at its brightest)
+    d[i] = d[i + 1] = d[i + 2] = 255 * k; d[i + 3] = 255;   // (just how bright: the color comes from setColor)
   }
   g.putImageData(img, 0, 0);
   silkTex = new THREE.CanvasTexture(c);
@@ -46,7 +59,7 @@ function paperPicture() {   // (the tall lantern's red paper: fine ribs round it
     const glow = 0.35 + 0.65 * Math.pow(Math.sin(v * Math.PI), 1.4);
     const fiber = 0.94 + 0.06 * Math.sin(x * 0.9 + y * 0.31) * Math.sin(x * 0.23 - y * 1.7);
     const k = Math.min(1, rib * glow * fiber * 1.08), i = (y * 256 + x) * 4;
-    d[i] = 255 * k; d[i + 1] = (28 + 95 * k * k * k) * k; d[i + 2] = (10 + 22 * k * k * k) * k; d[i + 3] = 255;
+    d[i] = d[i + 1] = d[i + 2] = 255 * k; d[i + 3] = 255;   // (just how bright: the color comes from setColor)
   }
   g.putImageData(img, 0, 0);
   paperTex = new THREE.CanvasTexture(c);
@@ -76,8 +89,8 @@ export function lantern({ drop = 0.6, r = 0.12, tall = 1, paper = false } = {}) 
   const hy = r * 0.86 * tall;   // (the silk's half height)
   const black = make('Wood, black lacquer'), gold = make('Gold, polished');
   // the silk
-  const silk = new THREE.Mesh(new THREE.SphereGeometry(r, 64, 32, 0, Math.PI * 2, 0.18, Math.PI - 0.36),
-    new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: 0.75, emissive: 0xffffff, emissiveMap: silkPicture(), emissiveIntensity: 0.8 }));
+  const silkMat = new THREE.MeshStandardMaterial({ roughness: 0.75, emissiveMap: silkPicture(), emissiveIntensity: 0.8 });
+  const silk = new THREE.Mesh(new THREE.SphereGeometry(r, 64, 32, 0, Math.PI * 2, 0.18, Math.PI - 0.36), silkMat);
   silk.scale.y = 0.86 * tall;
   body.add(silk);
   // the ribs, dark and fine, top to bottom
@@ -123,14 +136,16 @@ export function lantern({ drop = 0.6, r = 0.12, tall = 1, paper = false } = {}) 
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.045, r * 0.055, r * 0.16, 16), gold);
   collar.position.y = knotY - r * 0.18;
   const tasselLen = r * 1.1;
-  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.05, r * 0.085, tasselLen, 20, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0x8a0c12, roughness: 0.7, emissive: 0x3a0406, side: THREE.DoubleSide }));
+  const tasselMat = new THREE.MeshStandardMaterial({ roughness: 0.7, side: THREE.DoubleSide });
+  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.05, r * 0.085, tasselLen, 20, 1, true), tasselMat);
   tassel.position.y = collar.position.y - r * 0.08 - tasselLen / 2;
   body.add(knot, collar, tassel);
   // a soft red glow round it, drawn (no bloom in the room)
   // the glow: a real warm red light inside (no drawn halo), washing the ceiling, the walls and the people near it
-  const inner = new THREE.PointLight(0xff4a22, 1.6 * r / 0.1 * Math.sqrt(tall), 3.5, 2);
+  const inner = new THREE.PointLight(0xffffff, 1.6 * r / 0.1 * Math.sqrt(tall), 3.5, 2);
   body.add(inner);
+  root.userData.setColor = tinter(silkMat, tasselMat, inner);
+  root.userData.setColor(LANTERN_RED);
   body.position.y = -drop;
   root.traverse(o => { if (o.isMesh) o.castShadow = false; });
   root.userData.middle = drop;
@@ -156,11 +171,11 @@ function paperLantern({ drop, r, tall }) {
     const y = -hy + 2 * hy * i / 40, t = Math.abs(y / hy);
     pts.push(new THREE.Vector2(Math.max(capR * 0.98, r * Math.pow(1 - Math.pow(t, 5), 1 / 5)), y));
   }
-  const paperMesh = new THREE.Mesh(new THREE.LatheGeometry(pts, 64),
-    new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: 0.8, emissive: 0xffffff, emissiveMap: paperPicture(), emissiveIntensity: 0.8 }));
+  const paperMat = new THREE.MeshStandardMaterial({ roughness: 0.8, emissiveMap: paperPicture(), emissiveIntensity: 0.8 });
+  const paperMesh = new THREE.Mesh(new THREE.LatheGeometry(pts, 64), paperMat);
   body.add(paperMesh);
-  const seam = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p.x * 1.004, p.y, 0))), 40, r * 0.008, 4),
-    new THREE.MeshStandardMaterial({ color: 0x2a0604, roughness: 0.6 }));
+  const seamMat = new THREE.MeshStandardMaterial({ roughness: 0.6 });
+  const seam = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p.x * 1.004, p.y, 0))), 40, r * 0.008, 4), seamMat);
   body.add(seam);
   // the caps
   const band = bandPicture();
@@ -199,13 +214,15 @@ function paperLantern({ drop, r, tall }) {
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.04, r * 0.05, r * 0.14, 16), gold);
   collar.position.y = botY - r * 0.26;
   const tasselLen = r * 1.5;
-  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.04, r * 0.07, tasselLen, 20, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0x8a0c12, roughness: 0.7, emissive: 0x3a0406, side: THREE.DoubleSide }));
+  const tasselMat = new THREE.MeshStandardMaterial({ roughness: 0.7, side: THREE.DoubleSide });
+  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.04, r * 0.07, tasselLen, 20, 1, true), tasselMat);
   tassel.position.y = collar.position.y - r * 0.07 - tasselLen / 2;
   body.add(bead, collar, tassel);
   // the glow: a real warm red light inside (no drawn halo), washing the ceiling, the walls and the people near it
-  const inner = new THREE.PointLight(0xff4a22, 1.6 * r / 0.1 * Math.sqrt(tall), 3.5, 2);
+  const inner = new THREE.PointLight(0xffffff, 1.6 * r / 0.1 * Math.sqrt(tall), 3.5, 2);
   body.add(inner);
+  root.userData.setColor = tinter(paperMat, tasselMat, inner, [seamMat]);
+  root.userData.setColor(LANTERN_RED);
   body.position.y = -drop;
   root.traverse(o => { if (o.isMesh) o.castShadow = false; });
   root.userData.middle = drop;
