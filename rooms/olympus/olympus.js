@@ -1,22 +1,26 @@
 // =====================================================================
-// olympus.js: the Olympus garden (stand-in), the table games' place. For now it's the gallery's black and gold marble
-// shell with its neon ring and light switch, and in the middle the white marble table, its four thrones and the gold
-// circle. Come in, hang out, sit at the table: click the circle and the games rise out of it (Checkers, Othello; each a
+// olympus.js: the Olympus garden, the table games' place: a white and gold marble temple standing in water high above
+// the clouds (temple.js: the hall, the pool, the petals, the sky). You come in on the marble path from the back wall;
+// it leads to the raised platform in the middle, where the white marble table and its four thrones stand under the
+// round opening in the ceiling and the gold ring. Everywhere else is a shallow pool you can wade into.
+// Come in, hang out, sit at the table: click the circle and the games rise out of it (Checkers, Othello; each a
 // whole game of its own in games/). Pick one and its board forms on the table; Start locks your view onto the board
 // (the room steps away while you play), Leave game brings it back. Once nobody's been sitting for a moment, the games
-// reset and the board goes away. The gold 8 ball button on the left wall flashes you back to the gallery (swap.js).
+// reset and the board goes away. The gold 8 ball button on the back wall flashes you back to the gallery (swap.js);
+// the light switch beside the path changes the ring's color for everyone. Shift runs, Space jumps (phones: the jump
+// button); everyone sees everyone's jumps, and splashes in the water.
 // Its own place in the database: olympus/presence, olympus/game (the neon); the games keep theirs in tables/.
-// The real Olympus garden (a Roman porch up on Olympus) comes later.
 // =====================================================================
 import * as THREE from 'three';
 import { ref, set, get, update, remove, push, onValue, onDisconnect,
          query, orderByChild, startAt, endAt, onChildAdded } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
-import { db, myId, S, hooks, ROOM, HEIGHT, EYE, rnd, renderer, scene, camera, canvas, BASE_FOV,
+import { db, myId, S, hooks, EYE, rnd, renderer, scene, camera, canvas, BASE_FOV,
          box, std, easeInOut, envMap, goldMat, RAINBOW, RAINBOW_CSS, colorIndex, makeLabel, PHONE } from '../../shared/core.js';
 import { sfx, setupMute } from '../../shared/sounds.js';
 import { inRoom } from '../../shared/world.js';
 import { build as buildTable } from './marbletable.js';
 import { throne } from './throne.js';
+import { buildTemple } from './temple.js';
 import { makeSummon } from './summon.js';
 import { startCheckers } from '../../games/checkers/checkers.js';
 import { startOthello } from '../../games/othello/othello.js';
@@ -32,100 +36,19 @@ const DB = 'olympus';   // (its place in the database)
 document.querySelector('#ui h1').textContent = 'Olympus Garden';
 document.title = 'Olympus Garden';
 
-// ---------- Black and gold marble (marble.jpg, a Kindroid image) ----------
-// The picture is big enough to use once per surface, so nothing repeats: each wall shows a different part of it,
-// the floor gets thin gold seams drawn on so it reads as big polished tiles, and the ceiling is a darker copy.
-// Until the picture has loaded, everything is plain black stone.
-const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
-// All polished: their reflections come from a snapshot of this room (below), so they shine with the real neon
-const wallMats = [0, 1, 2, 3].map(() => std(0x0b0a0c, 0.32, { envMapIntensity: 0.45 }));
-const floorMat = std(0x0b0a0c, 0.25, { envMapIntensity: 0.7 });
-const ceilMat = std(0x0b0a0c, 0.38, { envMapIntensity: 0.35 });
-function stoneTex(src) {
-  const t = new THREE.Texture(src);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = MAX_ANISO;
-  t.needsUpdate = true;
-  return t;
-}
-const marbleImg = new Image();
-let marbleDone;
-const marbleLoaded = new Promise(r => { marbleDone = r; });
-marbleImg.onload = () => {
-  // Phones get a smaller copy, so the picture fits in their memory
-  let src = marbleImg;
-  const maxSize = PHONE ? 1536 : 3072;
-  if (marbleImg.width > maxSize) {
-    const c = document.createElement('canvas');
-    c.width = c.height = maxSize;
-    c.getContext('2d').drawImage(marbleImg, 0, 0, maxSize, maxSize);
-    src = c;
-  }
-  // Walls: 9 wide by 4 tall, so each one uses a strip of the picture, a different strip (and some flipped) per wall
-  const strips = [[0, false], [0.19, true], [0.37, false], [0.556, true]];
-  wallMats.forEach((m, i) => {
-    const t = stoneTex(src);
-    const [y, flip] = strips[i];
-    t.repeat.set(flip ? -1 : 1, HEIGHT / ROOM);
-    t.offset.set(flip ? 1 : 0, y);
-    m.map = t; m.color.setHex(0xffffff); m.needsUpdate = true;
-  });
-  // Floor: the whole picture, with thin gold seams every 1.5 meters (8 by 8 tiles)
-  const SZ = src.width, fc = document.createElement('canvas');
-  fc.width = fc.height = SZ;
-  const g = fc.getContext('2d');
-  g.drawImage(src, 0, 0, SZ, SZ);
-  const TILES = Math.round(ROOM / 1.5), step = SZ / TILES, lw = Math.max(2, SZ / 900);
-  for (let i = 0; i <= TILES; i++) {
-    const p = Math.round(i * step);
-    g.fillStyle = 'rgba(0,0,0,0.55)';          // a dark groove
-    g.fillRect(p - lw, 0, lw * 2, SZ); g.fillRect(0, p - lw, SZ, lw * 2);
-    g.fillStyle = 'rgba(205,165,70,0.75)';     // with a thin gold line in it
-    g.fillRect(p - lw / 2, 0, lw, SZ); g.fillRect(0, p - lw / 2, SZ, lw);
-  }
-  floorMat.map = stoneTex(fc); floorMat.color.setHex(0xffffff); floorMat.needsUpdate = true;
-  // Ceiling: the picture again, turned and darker
-  const ct = stoneTex(src);
-  ct.rotation = Math.PI / 2; ct.center.set(0.5, 0.5);
-  ceilMat.map = ct; ceilMat.color.setHex(0x6a6a6a); ceilMat.needsUpdate = true;
-  snapRoom();
-  marbleDone();
-};
-marbleImg.onerror = () => { console.warn('marble.jpg did not load; the room stays plain black'); marbleDone(); };
-marbleImg.src = new URL('../gallery/marble.jpg', import.meta.url).href;   // (for now, the gallery's own marble picture)
-
-// ---------- The room: four walls, the floor and the ceiling ----------
-function plane(w, h, mat, x, y, z, rx, ry) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-  m.position.set(x, y, z); m.rotation.set(rx, ry, 0); m.receiveShadow = true;
-  scene.add(m);
-  return m;
-}
-const H2 = HEIGHT / 2, R2 = ROOM / 2;
-plane(ROOM, HEIGHT, wallMats[0], 0, H2, -R2, 0, 0);              // the far wall (the doodle board)
-plane(ROOM, HEIGHT, wallMats[1], 0, H2, R2, 0, Math.PI);         // the back wall (kept clear for portals)
-plane(ROOM, HEIGHT, wallMats[2], -R2, H2, 0, 0, Math.PI / 2);    // the left wall (pictures)
-plane(ROOM, HEIGHT, wallMats[3], R2, H2, 0, 0, -Math.PI / 2);    // the right wall (pictures)
-const floor = plane(ROOM, ROOM, floorMat, 0, 0, 0, -Math.PI / 2, 0);
-floor.userData.floor = true;
-plane(ROOM, ROOM, ceilMat, 0, HEIGHT, 0, Math.PI / 2, 0);
-// The marble's reflections: a snapshot of this very room, so the polish on the floor, walls and ceiling shows the
-// real ring and neon (and nothing that isn't here). It's retaken when the marble loads and when the neon changes color.
-const pmrem = new THREE.PMREMGenerator(renderer);
-let roomEnv = null, snapTimer = 0;
+// ---------- The temple (temple.js): the hall, the pool and the sky ----------
+const T = buildTemple();
+scene.add(T.group);
+const R2 = T.INNER;                               // the walls' inner faces
+const marbleLoaded = T.ready.then(() => snapRoom());   // (the reflections, once the floor's pictures are in)
+// The marble's reflections: a snapshot of this very hall and its sky, so the polish shows the real place. Retaken when
+// the pictures land and when the ring changes color (never in the middle of drawing a frame).
+let snapTimer = 0;
 function snapRoom() {
   clearTimeout(snapTimer);
   snapTimer = setTimeout(() => {
-    if (roomIsOff) { snapRoom(); return; }   // (the room's switched off for the den: wait until it's back)
-    const hide = [floor, marker, ...Object.values(avatars).map(a => a.g)];   // not the floor itself, or people (they'd freeze in it)
-    const was = hide.map(o => o.visible);
-    hide.forEach(o => { o.visible = false; });
-    const env = pmrem.fromScene(scene, 0.02, 0.05, 30);
-    hide.forEach((o, i) => { o.visible = was[i]; });
-    if (roomEnv) roomEnv.dispose();
-    roomEnv = env;
-    for (const m of [floorMat, ceilMat, ...wallMats]) { m.envMap = env.texture; m.needsUpdate = true; }
+    if (roomIsOff) { snapRoom(); return; }   // (the room's switched off for a game: wait until it's back)
+    T.snap([marker, ...Object.values(avatars).map(a => a.g)]);   // (not people: they'd freeze in it)
   }, 100);
 }
 // ---------- The game table, in the middle of the room under the ring (made in the Workshop: pieces/marbletable.js) ----------
@@ -186,6 +109,7 @@ let roomOff = [], roomIsOff = false;
 function setRoom(on) {
   if (!on === roomIsOff) return;
   roomIsOff = !on;
+  scene.background.setHex(on ? T.SKY : 0x0a0908);   // (the game's board on the dark, as before)
   if (!on) {
     const keep = new Set([gameTable, summon.group, marker, ...THRONES.map(t => t.mesh)]);
     roomOff = scene.children.filter(o => o.visible && !keep.has(o) && !o.isLight && !o.userData.avatar);
@@ -207,15 +131,7 @@ setTimeout(() => {   // (the games' boards and pieces, ready before they're need
   for (const [o, v] of was) o.visible = v;
 }, 600);
 
-// Gold baseboards along the bottom of every wall, all the way across
-for (const [x, z, w, d] of [[0, -R2 + 0.01, ROOM, 0.02], [0, R2 - 0.01, ROOM, 0.02], [-R2 + 0.01, 0, 0.02, ROOM], [R2 - 0.01, 0, 0.02, ROOM]]) {
-  box(w, 0.09, d, goldMat, x, 0.045, z, scene).castShadow = false;
-}
-
-// ---------- Lights ----------
-scene.add(new THREE.HemisphereLight(0xffe2b8, 0x2a2018, 1.0));   // soft, even light everywhere
-
-// ---------- Neon: a ring floating under the middle of the ceiling, and a tube all the way around the top corners of the room ----------
+// ---------- Neon: the ring, floating over the table under the round opening in the ceiling ----------
 const NEON_COLORS = [['Warm white', 0xffe8c4], ['Yellow', 0xffd23a], ['Orange', 0xff9a2e], ['Pink', 0xff5fa8],
                      ['Purple', 0xb05cff], ['Blue', 0x3d8bff], ['Green', 0x3dff8a], ['Red', 0xff3b3b]];
 const neonMats = [];   // { mat, core } for every neon layer in the room
@@ -229,11 +145,11 @@ function neonMat(opacity, core, map) {
   return mat;
 }
 // The ring: floats on its own (no cables), with a lid over the tube like a real ring light, so it shines down and out
-const RING_R = 2.0, RING_Y = HEIGHT - 0.7;   // 4 m across: big enough to hang over a table for four with its chairs
+const RING_R = 2.0, RING_Y = 4.4;            // 4 m across: big enough to hang over a table for four with its chairs
 const ring = new THREE.Group();
 scene.add(ring);
 const LID_W = 0.075;                                   // how far the lid reaches past the tube on each side
-const lidMat = std(0x0d0c0b, 0.35, { envMap, envMapIntensity: 0.25, side: THREE.DoubleSide });
+const lidMat = std(0xf1ede6, 0.25, { side: THREE.DoubleSide });   // (white, to go with the marble)
 const lid = new THREE.Mesh(new THREE.RingGeometry(RING_R - LID_W, RING_R + LID_W, 180), lidMat);   // the flat top
 lid.rotation.x = -Math.PI / 2; lid.position.y = RING_Y + 0.05;
 ring.add(lid);
@@ -248,40 +164,6 @@ for (const [k, op, core] of GLOW) {
   m.rotation.x = Math.PI / 2; m.position.y = RING_Y;
   ring.add(m);
 }
-// The corner tube: runs around the room right where the walls meet the ceiling, with its glow washing
-// onto the ceiling and down the wall, like real cove lighting
-function fadeTex(brightAtTop) {   // white fading to black, for the glow wash (black adds nothing when glowing)
-  const c = document.createElement('canvas'); c.width = 4; c.height = 256;
-  const g = c.getContext('2d'), grd = g.createLinearGradient(0, 0, 0, 256);
-  const stops = [[0, 1], [0.25, 0.45], [0.55, 0.14], [1, 0]];
-  for (const [at, v] of stops) grd.addColorStop(brightAtTop ? at : 1 - at, `rgb(${Math.round(v * 255)},${Math.round(v * 255)},${Math.round(v * 255)})`);
-  g.fillStyle = grd; g.fillRect(0, 0, 4, 256);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-const COVE_Y = HEIGHT - 0.06, IN = 0.06;   // how high the tube runs, and how far out from the wall
-const SIDE = ROOM - IN * 2;                // each run of tube, so the four meet at the corners
-const washDown = fadeTex(true), washOut = fadeTex(false);
-const ceilWashMat = neonMat(0.55, false, washOut), wallWashMat = neonMat(0.5, false, washDown);
-const tubeMats = GLOW.map(([, op, core]) => neonMat(op, core));
-for (const turn of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {   // the far wall, then turned around to the other three
-  const side = new THREE.Group();
-  side.rotation.y = turn;
-  scene.add(side);
-  GLOW.forEach(([k], i) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.009 * k, 0.009 * k, SIDE, 10), tubeMats[i]);
-    m.rotation.z = Math.PI / 2;   // lying along the wall
-    m.position.set(0, COVE_Y, -R2 + IN);
-    side.add(m);
-  });
-  const ceilWash = new THREE.Mesh(new THREE.PlaneGeometry(ROOM, 0.8), ceilWashMat);   // glow on the ceiling, brightest at the wall
-  ceilWash.rotation.x = Math.PI / 2;
-  ceilWash.position.set(0, HEIGHT - 0.004, -R2 + 0.4);
-  side.add(ceilWash);
-  const wallWash = new THREE.Mesh(new THREE.PlaneGeometry(ROOM, 0.6), wallWashMat);   // and down the top of the wall
-  wallWash.position.set(0, HEIGHT - 0.3, -R2 + 0.004);
-  side.add(wallWash);
-}
 let neonIndex = -1;
 function setNeon(i) {
   i = Number.isInteger(i) && i >= 0 && i < NEON_COLORS.length ? i : 0;
@@ -294,24 +176,23 @@ function setNeon(i) {
   snapRoom();   // the marble's reflections change color too
 }
 
-// The light switch on the right-hand picture wall, in the gap past its last column of frames (by the back wall corner),
-// level with the middle of the bottom row: click it to change the neon color for everyone
+// The light switch on the back wall, right of the path's gold arch: click it to change the ring's color for everyone
 const switchGroup = new THREE.Group();
 const switchOrb = glowOrb(0xffe8c4, 0.032);   // (a shaded glowing orb in the neon's color, on a gold plate)
 (function lightSwitch() {
   const plate = goldPlate(0.14, 0.19);
   switchOrb.position.z = 0.02;
   switchGroup.add(plate, switchOrb);
-  switchGroup.position.set(R2 - 0.015, 1.16, R2 - 0.45);   // between the last frame's edge and the back wall
-  switchGroup.rotation.y = -Math.PI / 2;                    // facing into the room
+  switchGroup.position.set(T.PATH + 0.65, 1.16, R2 - 0.015);
+  switchGroup.rotation.y = Math.PI;                          // facing into the room
   for (const m of [plate, ...switchOrb.userData.solid]) m.userData.lightSwitch = true;
   scene.add(switchGroup);
 })();
 
-// The 8 ball button on the left-hand wall, mirroring the light switch: click it, a white flash, and you're back in the
-// gallery
+// The 8 ball button on the back wall, left of the path's gold arch, mirroring the light switch: click it, a white
+// flash, and you're back in the gallery
 const poolButton = swapButton();
-poolButton.position.set(SWAP_SPOT.x, SWAP_SPOT.y, SWAP_SPOT.z); poolButton.rotation.y = SWAP_SPOT.ry;
+poolButton.position.set(-T.PATH - 0.65, SWAP_SPOT.y, R2 - 0.015); poolButton.rotation.y = Math.PI;
 scene.add(poolButton);
 const swapFlash = document.createElement('div');
 swapFlash.style.cssText = 'position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; transition:opacity 0.25s; z-index:40;';
@@ -346,6 +227,26 @@ function nextNeon() {
 
 // ---------- Other people: a standing snowman with a name tag, gliding to wherever they walk ----------
 const WALK = 2.2;     // walking speed, meters a second
+const RUN = 2.1;      // running: this many times faster
+const JUMP_V = 4.6, GRAV = 13;   // a jump: how fast you leave the floor, and how hard you come back down (about 0.8 m up)
+// Running and jumping, shared through olympus/game/moves/<id>: { r: running?, j: how many jumps } (each new jump number
+// makes your snowman hop on everyone's screen)
+const moves = {};
+onValue(ref(db, DB + '/game/moves'), s => {
+  Object.keys(moves).forEach(k => delete moves[k]);
+  Object.assign(moves, s.val() || {});
+  for (const [id, a] of Object.entries(avatars)) {
+    const m = moves[id] || {};
+    a.run = !!m.r;
+    if (Number.isFinite(m.j) && a.lastJ != null && m.j > a.lastJ && a.jh <= 0.001) a.jv = JUMP_V;
+    if (Number.isFinite(m.j)) a.lastJ = m.j;
+  }
+});
+const myMove = { r: 0, j: 0 };
+function sendMove() {
+  if (!S.myName) return;
+  set(ref(db, DB + '/game/moves/' + myId), { r: myMove.r, j: myMove.j }).catch(() => {});
+}
 const avatars = {};   // id -> { g, name, c }
 const footShadow = (() => {   // a soft dark spot on the floor under each snowman
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -374,7 +275,7 @@ function makeAvatar(name, c) {
   return { g, name, c };
 }
 function spotOf(p) {   // where someone is standing (kept inside the room)
-  const lim = R2 - 0.5;
+  const lim = LIMIT;
   const x = Number.isFinite(p.x) ? p.x : 0, z = Number.isFinite(p.z) ? p.z : R2 - 1.3;
   return { x: Math.max(-lim, Math.min(lim, x)), z: Math.max(-lim, Math.min(lim, z)) };
 }
@@ -389,20 +290,26 @@ function refreshAvatars() {
   for (const [id, p] of Object.entries(S.presence)) {
     if (id === myId) continue;
     const fresh = !avatars[id];
-    if (fresh) avatars[id] = makeAvatar(p.name, colorIndex(p));
+    if (fresh) { avatars[id] = makeAvatar(p.name, colorIndex(p)); const m = moves[id] || {}; Object.assign(avatars[id], { run: !!m.r, lastJ: Number.isFinite(m.j) ? m.j : 0, jv: 0, jh: 0, base: 0 }); }
     const a = avatars[id], to = spotOf(p);
     a.tx = to.x; a.tz = to.z;
-    a.ty = Number.isInteger(p.ch) && THRONES[p.ch] ? 0.4 : 0;   // (sitting in a throne: up on its cushion)
+    a.seated = Number.isInteger(p.ch) && !!THRONES[p.ch];   // (sitting in a throne: up on its cushion)
     if (Number.isInteger(p.ch) && THRONES[p.ch]) { const t = THRONES[p.ch]; a.tx = t.x - Math.sin(t.a) * 0.04; a.tz = t.z - Math.cos(t.a) * 0.04; }
-    if (fresh) a.g.position.set(a.tx, a.ty, a.tz);   // someone new just appears where they are
+    if (fresh) { a.base = a.seated ? 0.4 : -T.depthAt(a.tx, a.tz); a.g.position.set(a.tx, a.base, a.tz); }   // someone new just appears where they are
   }
 }
 function moveAvatars(dt) {   // everyone else glides toward where they're walking
   for (const a of Object.values(avatars)) {
     const p = a.g.position, dx = a.tx - p.x, dz = a.tz - p.z, d = Math.hypot(dx, dz);
-    p.y += ((a.ty || 0) - p.y) * Math.min(1, dt * 6);   // (easing up into a throne, or down out of it)
+    const ty = a.seated ? 0.4 : -T.depthAt(p.x, p.z);   // (up into a throne, or down into the water)
+    a.base += (ty - a.base) * Math.min(1, dt * 6);
+    if (a.jv || a.jh > 0) {   // (a hop, and a splash if they land in the water)
+      a.jv -= GRAV * dt; a.jh += a.jv * dt;
+      if (a.jh <= 0) { a.jh = 0; a.jv = 0; T.land(p.x, p.z); }
+    }
+    p.y = a.base + a.jh;
     if (d < 0.001) continue;
-    const step = Math.min(d, WALK * dt);
+    const step = Math.min(d, WALK * (a.run ? RUN : 1) * dt);
     p.x += dx / d * step; p.z += dz / d * step;
   }
 }
@@ -538,6 +445,7 @@ function enterRoom() {
   onValue(ref(db, '.info/connected'), s => {
     if (s.val() === true) {
       onDisconnect(meRef).remove();
+      onDisconnect(ref(db, DB + '/game/moves/' + myId)).remove();
       get(ref(db, DB + '/presence')).then(ps => {
         if (S.myHue < 0) {
           const used = new Set(Object.entries(ps.val() || {}).filter(([id]) => id !== myId).map(([, p]) => colorIndex(p)));
@@ -578,10 +486,10 @@ nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom();
 
 // ---------- Walking around: right-drag to look, W A S D / arrow keys to walk (phones: tap the floor to walk there) ----------
 const hint = document.getElementById('hint');
-const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk · tap a throne to sit · sitting, tap the gold circle for a game'
-                        : 'Right-drag to look · W A S D to walk · click a throne (or Z) to sit · sitting, click the gold circle for a game';
+const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk (far: you run) · ⤒ to jump · tap a throne to sit · sitting, tap the gold circle for a game'
+                        : 'Right-drag to look · W A S D to walk · Shift to run · Space to jump · click a throne (or Z) to sit · sitting, click the gold circle for a game';
 hint.textContent = HINT_WALK;
-const LIMIT = R2 - 0.5;                       // how close to the walls you can walk
+const LIMIT = R2 - 0.45;                      // how close to the walls you can walk
 const TABLE_KEEP = THRONE_AT + 0.31 + 0.25;   // how close to the table's middle you can walk (out past the thrones, plus your body)
 const me = { x: (Math.random() - 0.5) * 2.4, z: R2 - 1.2, tx: null, tz: null };   // you start a step out from the back wall (spread a little, so nobody stacks up)
 let yaw = 0, pitch = -0.05;                   // facing the doodle board
@@ -598,6 +506,11 @@ function clampSpot(x, z) {   // (inside the walls, and not in the table, or in t
   x = Math.max(-LIMIT, Math.min(LIMIT, x)); z = Math.max(-LIMIT, Math.min(LIMIT, z));
   if (Math.abs(x) < TABLE_KEEP && Math.abs(z) < TABLE_KEEP) {   // (pushed out the nearest side)
     if (TABLE_KEEP - Math.abs(x) < TABLE_KEEP - Math.abs(z)) x = Math.sign(x || 1) * TABLE_KEEP; else z = Math.sign(z || 1) * TABLE_KEEP;
+  }
+  for (const b of T.blockers) {   // (round the columns and the orb stands, not through them)
+    const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz);
+    if (d >= b.r) continue;
+    if (d < 0.0001) x = b.x + b.r; else { x = b.x + dx / d * b.r; z = b.z + dz / d * b.r; }
   }
   return [x, z];
 }
@@ -618,7 +531,8 @@ function sendSpot(now) {   // tell everyone where you're going (a few times a se
 function walkTo(x, z) {
   if (seat.sitting || chair != null) return;   // (sitting: stand up first, with Z)
   [me.tx, me.tz] = clampSpot(x, z);
-  marker.position.set(me.tx, 0.012, me.tz);
+  setRun(Math.hypot(me.tx - me.x, me.tz - me.z) > 5);   // (a long way: you run there)
+  marker.position.set(me.tx, T.depthAt(me.tx, me.tz) > 0 ? T.waterY + 0.006 : 0.012, me.tz);
   marker.visible = true; markerFade = 1;
   sendSpot(true);
 }
@@ -695,6 +609,40 @@ marker.visible = false;
 scene.add(marker);
 let markerFade = 0;
 
+// ---------- Running and jumping ----------
+let running = false;
+function setRun(on) {
+  on = !!on;
+  if (on === running) return;
+  running = on; myMove.r = on ? 1 : 0;
+  sendMove();
+}
+const hop = { h: 0, v: 0, dip: 0, dipV: 0 };   // how high you are, how fast you're going up; and the little bounce on landing
+function jump() {
+  if (!S.myName || chair != null || seat.sitting || seat.settling || anim || S.atSketch || S.galleryOpen || gameCam || hop.h > 0 || hop.v > 0) return;
+  hop.v = JUMP_V;
+  myMove.j++; sendMove();
+}
+function hopFrame(dt) {
+  if (hop.v || hop.h > 0) {
+    hop.v -= GRAV * dt; hop.h += hop.v * dt;
+    if (hop.h <= 0) { hop.dipV = Math.min(0, hop.v) * 0.28; hop.h = 0; hop.v = 0; T.land(me.x, me.z); }
+  }
+  hop.dipV += (-hop.dip * 160 - hop.dipV * 16) * dt;   // (knees bend as you land, and spring back)
+  hop.dip += hop.dipV * dt;
+}
+// Phones: a round gold jump button above the menu button
+if (PHONE) {
+  const jb = document.createElement('button');
+  jb.className = 'corner'; jb.id = 'jumpBtn'; jb.textContent = '⤒';
+  jb.style.cssText = 'right:8px; bottom:56px; font-size:20px;';
+  const st = document.createElement('style');
+  st.textContent = 'body.menuOpen #jumpBtn { display: none; }';
+  document.head.appendChild(st);
+  jb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); jump(); });
+  document.body.appendChild(jb);
+}
+
 // ---------- Keys ----------
 const keys = new Set();
 function typing() { const a = document.activeElement; return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')); }
@@ -711,12 +659,14 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'z' && !e.repeat && !S.atSketch && !S.galleryOpen && !anim) { toggleSit(); return; }
   if (k === 'r' && !S.atSketch && !S.galleryOpen && !anim) { setFov(BASE_FOV); pitch = -0.05; return; }   // R: look straight ahead again, zoomed back out
+  if (k === ' ') { e.preventDefault(); if (!e.repeat) jump(); return; }   // Space: jump (and never presses a button or scrolls)
+  if (k === 'shift') { keys.add('shift'); return; }                        // Shift: run
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
     keys.add(k);
     if (k.startsWith('arrow')) e.preventDefault();   // don't scroll the page
   }
 });
-window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+window.addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === 'shift') keys.delete('shift'); });
 window.addEventListener('blur', () => keys.clear());
 function keyWalk(dt) {   // W/S or up/down walk, A/D step sideways, left/right turn
   if (seat.sitting || seat.settling || chair != null) { if (keys.has('arrowleft')) yaw += 1.8 * dt; if (keys.has('arrowright')) yaw -= 1.8 * dt; return; }   // (sitting: turn only)
@@ -726,13 +676,15 @@ function keyWalk(dt) {   // W/S or up/down walk, A/D step sideways, left/right t
   const f = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
   const sdir = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
   if (!f && !sdir) return;
+  setRun(keys.has('shift'));
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);   // the way you're facing, flat on the floor
   const rx = Math.cos(yaw), rz = -Math.sin(yaw);    // to your right
   let mx = fx * f + rx * sdir, mz = fz * f + rz * sdir;
   const len = Math.hypot(mx, mz);
   mx /= len; mz /= len;
   me.tx = me.tz = null; marker.visible = false;
-  [me.x, me.z] = clampSpot(me.x + mx * WALK * dt, me.z + mz * WALK * dt);
+  const sp = WALK * (keys.has('shift') ? RUN : 1);
+  [me.x, me.z] = clampSpot(me.x + mx * sp * dt, me.z + mz * sp * dt);
   sendSpot(false);
 }
 
@@ -1000,6 +952,7 @@ function roomFrame(dt) {
   leaveBtn.style.display = gameCam ? 'block' : 'none';
 }
 const clock = new THREE.Clock();
+let wade = 0;   // how far down into the water you're standing (eased)
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   if (gameCam) steerGameCam(dt);
@@ -1019,13 +972,17 @@ renderer.setAnimationLoop(() => {
     keyWalk(dt);
     if (me.tx != null) {   // walking to where you clicked
       const dx = me.tx - me.x, dz = me.tz - me.z, d = Math.hypot(dx, dz);
-      const step = Math.min(d, WALK * dt);
+      const step = Math.min(d, WALK * (running ? RUN : 1) * dt);
       if (d > 0.001) { me.x += dx / d * step; me.z += dz / d * step; }
-      if (d - step < 0.001) { me.x = me.tx; me.z = me.tz; me.tx = me.tz = null; }
+      if (d - step < 0.001) { me.x = me.tx; me.z = me.tz; me.tx = me.tz = null; setRun(false); }
       [me.x, me.z] = clampSpot(me.x, me.z);   // (round the table, not through it)
     }
+    if (running && me.tx == null && !keys.has('shift')) setRun(false);
+    if (running && me.tx == null && !['w', 'a', 's', 'd', 'arrowup', 'arrowdown'].some(k => keys.has(k))) setRun(false);
     settle(dt);
-    camera.position.set(me.x, seat.y, me.z);
+    hopFrame(dt);
+    wade += (T.depthAt(me.x, me.z) - wade) * Math.min(1, dt * 7);   // (stepping down into the water, or up out of it)
+    camera.position.set(me.x, seat.y - wade + hop.h + hop.dip, me.z);
     camera.rotation.set(pitch, yaw, 0);
   }
   if (marker.visible && me.tx == null) {   // the ring fades once you get there
@@ -1035,6 +992,11 @@ renderer.setAnimationLoop(() => {
   } else if (marker.visible) marker.material.opacity = 0.8;
   moveAvatars(dt);
   roomFrame(dt);
+  if (!gameCam) {   // the water, the petals, and ripples round everyone wading
+    const walkers = Object.entries(avatars).map(([id, a]) => ({ id, x: a.g.position.x, z: a.g.position.z, run: a.run, air: a.jh > 0.05 }));
+    if (chair == null && !S.atSketch) walkers.push({ id: myId, x: me.x, z: me.z, run: running, air: hop.h > 0.05 });
+    T.update(dt, clock.elapsedTime, walkers);
+  }
   summon.update(dt);
   game.update(clock.elapsedTime);
   renderer.render(scene, camera);   // (no extra glow pass: it only cost the computer without making the pieces better)
