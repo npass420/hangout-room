@@ -66,6 +66,36 @@
 					#nameBox.nudge .panel { animation: nudge 0.4s; }
 					@keyframes nudge { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 
+					/* ---------- The look, every room: dark smoked glass, a thin gold trim, a soft gold glow (these win over the plain styles above) ---------- */
+					:root { --glass: rgba(14,10,8,0.80); --glassHi: rgba(30,22,15,0.86); --gold: #e9c98f; --goldHi: #ffe2a3; --ink: #2a1c10; --cream: #f3e6cf;
+					--trim: inset 0 0 0 1px rgba(233,201,143,0.38), inset 0 1px 0 rgba(255,236,190,0.14);
+					--lift: 0 10px 30px rgba(0,0,0,0.55), 0 2px 6px rgba(0,0,0,0.4);
+					--goldBtn: linear-gradient(180deg, #f8e2ae 0%, #e6c07a 48%, #c99a4c 100%);
+					--goldBtnShade: inset 0 1px 0 rgba(255,250,232,0.75), inset 0 -1px 0 rgba(110,70,20,0.35), 0 2px 6px rgba(0,0,0,0.35); }
+					.panel { background: linear-gradient(180deg, var(--glassHi), var(--glass)); backdrop-filter: blur(8px) saturate(1.15); -webkit-backdrop-filter: blur(8px) saturate(1.15);
+					border-radius: 14px; box-shadow: var(--lift), var(--trim); animation: panelIn 0.22s ease-out; }
+					@keyframes panelIn { from { opacity: 0; } }
+					.panel button { background: var(--goldBtn); color: var(--ink); border-radius: 10px; letter-spacing: 0.02em; box-shadow: var(--goldBtnShade);
+					transition: filter 0.15s, transform 0.1s, box-shadow 0.2s; }
+					.panel button:hover { filter: brightness(1.08); box-shadow: var(--goldBtnShade), 0 0 14px rgba(255,205,120,0.45); }
+					.panel button:active { transform: translateY(1px) scale(0.98); }
+					.panel button.sw { background: rgba(233,201,143,0.1); color: var(--cream); box-shadow: inset 0 0 0 1px rgba(233,201,143,0.35); }
+					.panel button.sw.on { background: var(--goldBtn); color: var(--ink); box-shadow: var(--goldBtnShade); }
+					.corner { background: linear-gradient(180deg, var(--glassHi), var(--glass)); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+					box-shadow: 0 4px 14px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(233,201,143,0.5), inset 0 1px 0 rgba(255,236,190,0.18); transition: box-shadow 0.25s, transform 0.15s; }
+					.corner:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,226,163,0.95), 0 0 16px rgba(255,205,120,0.5); }
+					body.chatOpen #chatBtn, body.menuOpen #menuBtn, body.whoOpen #whoBtn { background: var(--goldBtn); color: var(--ink); box-shadow: var(--goldBtnShade), 0 0 14px rgba(255,205,120,0.4); }
+					input { background: rgba(255,246,228,0.95); box-shadow: inset 0 1px 3px rgba(60,35,10,0.35); outline: none; transition: box-shadow 0.2s; }
+					input:focus { box-shadow: inset 0 1px 3px rgba(60,35,10,0.35), 0 0 0 2px rgba(255,214,140,0.75); }
+					#ui h1 { color: var(--goldHi); letter-spacing: 0.14em; font-variant: small-caps; text-shadow: 0 0 10px rgba(255,190,90,0.55), 0 2px 6px #000; }
+					#who h2 { color: var(--gold); opacity: 1; font-variant: small-caps; letter-spacing: 0.08em; }
+					#msgs::-webkit-scrollbar { width: 6px; } #msgs::-webkit-scrollbar-thumb { background: rgba(233,201,143,0.35); border-radius: 3px; }
+					#msgs { scrollbar-width: thin; scrollbar-color: rgba(233,201,143,0.35) transparent; }
+					#banner { background: linear-gradient(180deg, var(--glassHi), var(--glass)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+					color: var(--goldHi); letter-spacing: 0.05em; text-shadow: 0 0 10px rgba(255,190,90,0.6); border-radius: 22px;
+					box-shadow: var(--lift), inset 0 0 0 1px rgba(233,201,143,0.55), 0 0 22px rgba(255,190,90,0.18); }
+					#nameBox h2 { color: var(--goldHi); text-shadow: 0 0 10px rgba(255,190,90,0.5); }
+
 					/* ---------- Phones and narrow screens ---------- */
 					@media (max-width: 700px) {
 					#ui { top: 8px; text-align: left; left: 12px; }

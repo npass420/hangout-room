@@ -3,17 +3,18 @@
 // A cover of falling snow (shaded flakes at every depth, drifting on a gentle wind over a deep night sky) hides the
 // room while it loads; then the cover fades and the gallery shows,
 // with the name box over it. Type your name (or keep the saved one) and press Enter or ✓ to step in.
-// ?room=game opens the Game Room instead, ?room=maker the Maker and ?room=scene the Scene Room (that's where the gallery's
-// three portals take you, and each one's own portal brings you back). ?room=pool opens the billiard room (the 8 ball
-// button on the gallery's left wall swaps you there and back: swap.js). Coming in by a swap, the cover is plain white
+// ?room=game opens Blocks instead, ?room=maker the Maker and ?room=scene the Scene Room (the editors, the top row of
+// the gallery's portal wall; each one's own portal brings you back). ?room=pool opens Pool and ?room=olympus the
+// Olympus garden, the table games' place (the bottom row); each one's 8 ball button swaps you back (swap.js). Coming in by a swap, the cover is plain white
 // (the flash you left through) with no snow, and you step straight in without the name box.
 // =====================================================================
 const ROOMS = {
-  gallery: { name: 'Doodle Gallery', file: './studio/studio.js' },
-  game:    { name: 'Game Room', file: './game/games.js' },
-  maker:   { name: 'Maker', file: './maker/maker.js' },
-  scene:   { name: 'Scene Room', file: './maker/scene.js' },
-  pool:    { name: 'Billiard Room', file: './pool/billiard.js' }
+  gallery: { name: 'Doodle Gallery', file: './rooms/gallery/studio.js' },
+  game:    { name: 'Blocks', file: './rooms/blocks/games.js' },
+  maker:   { name: 'Maker', file: './rooms/maker/maker.js' },
+  scene:   { name: 'Scene Room', file: './rooms/maker/scene.js' },
+  pool:    { name: 'Pool', file: './rooms/pool/billiard.js' },
+  olympus: { name: 'Olympus Garden', file: './rooms/olympus/olympus.js' }
 };
 const asked = new URLSearchParams(location.search).get('room');
 const room = ROOMS[asked] ? asked : 'gallery';

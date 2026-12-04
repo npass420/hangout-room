@@ -1,5 +1,5 @@
 // =====================================================================================================================
-// >>>>> START OF FILE: HangoutRoom/swap.js <<<<<
+// >>>>> START OF FILE: Haven/swap.js <<<<<
 // Swapping rooms in place (the billiard button): the room you leave writes down where you were standing and which
 // way you faced; the next page (start.js and the room) reads it back, so you come in on the same spot, through a white
 // flash instead of the snow, and straight in without the name box.
@@ -25,4 +25,4 @@ export function takeSwap(room) {
   try { sessionStorage.removeItem(KEY); } catch (e) {}
   return v;
 }
-// >>>>> END OF FILE: HangoutRoom/swap.js <<<<<
+// >>>>> END OF FILE: Haven/swap.js <<<<<
