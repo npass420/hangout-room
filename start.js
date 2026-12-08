@@ -4,9 +4,9 @@
 // room while it loads; then the cover fades and the gallery shows,
 // with the name box over it. Type your name (or keep the saved one) and press Enter or ✓ to step in.
 // ?room=game opens Blocks instead, ?room=maker the Maker and ?room=scene the Scene Room (the editors, the top row of
-// the gallery's portal wall; each one's own portal brings you back). ?room=pool opens Pool and ?room=olympus the
-// Olympus garden, the table games' place (the bottom row); each one's 8 ball button swaps you back (swap.js). Coming in by a swap, the cover is plain white
-// (the flash you left through) with no snow, and you step straight in without the name box.
+// the gallery's portal wall), ?room=pool Pool and ?room=olympus the Olympus garden (the bottom row), and ?room=arcade
+// the Arcade (not on the wall until it has games). Your name is asked once per visit: once you've come in, every
+// room after that (through any portal or button) takes you straight in under a plain cover, no snow, no name box.
 // =====================================================================
 const ROOMS = {
   gallery: { name: 'Doodle Gallery', file: './rooms/gallery/studio.js' },
@@ -14,12 +14,15 @@ const ROOMS = {
   maker:   { name: 'Maker', file: './rooms/maker/maker.js' },
   scene:   { name: 'Scene Room', file: './rooms/maker/scene.js' },
   pool:    { name: 'Pool', file: './rooms/pool/billiard.js' },
-  olympus: { name: 'Olympus Garden', file: './rooms/olympus/olympus.js' }
+  olympus: { name: 'Olympus Garden', file: './rooms/olympus/olympus.js' },
+  arcade:  { name: 'Arcade', file: './rooms/arcade/arcade.js' }
 };
 const asked = new URLSearchParams(location.search).get('room');
 const room = ROOMS[asked] ? asked : 'gallery';
 import { peekSwap } from './swap.js';
-const swapping = peekSwap(room);
+let inside = false;   // (already came in once this visit: straight in, the name kept)
+try { inside = sessionStorage.getItem('havenIn') === '1'; } catch (e) {}
+const swapping = peekSwap(room) || inside;
 
 const cover = document.getElementById('cover');
 const loadFlake = document.getElementById('loadFlake');
@@ -33,6 +36,9 @@ let saved = '';
 try { saved = (localStorage.getItem('hangoutName') || '').trim().slice(0, 20); } catch (e) {}
 if (saved) { nameInput.value = saved; nameTitle.textContent = `Welcome back, ${saved}!`; }
 document.getElementById('nameOk').addEventListener('click', () => document.getElementById('enter').click());   // the room's own way in
+document.getElementById('enter').addEventListener('click', () => {   // (once you're in with a name, the rest of the visit skips the box)
+  if (nameInput.value.trim()) try { sessionStorage.setItem('havenIn', '1'); } catch (e) {}
+});
 
 // ---------- The snow on the cover: far specks, mid flakes, close soft blurred ones, and a few crystals turning ----------
 const snow = document.createElement('canvas');
