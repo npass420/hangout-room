@@ -1,6 +1,6 @@
 // =====================================================================
 // world.js — the connection to the online database, and who's online everywhere. Every page shares it.
-// It watches all the places at once (the Doodle Gallery, Blocks, the Maker, the Scene Room, Pool, the Olympus Garden and the Arcade) and lists everyone online,
+// It watches all the places at once (the Gallery, Blocks, the Maker, the Scene Room, Pool, the Olympus Garden and the Arcade) and lists everyone online,
 // each name with a little icon for where they are. The list is in the room's panel (top right; a 👥 button on phones).
 // =====================================================================
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -21,7 +21,7 @@ export const myId = 'u' + Math.random().toString(36).slice(2, 10) + Date.now().t
 
 // ---------- The places, and the little icon for each ----------
 const PLACES = [
-  { key: 'gallery', path: 'room/presence',   icon: '🎨', name: 'Doodle Gallery' },
+  { key: 'gallery', path: 'room/presence',   icon: '🎨', name: 'The Gallery' },
   { key: 'game',    path: 'game/presence',   icon: '🐸', name: 'Blocks' },
   { key: 'maker',   path: 'maker/presence',  icon: '🛠', name: 'Maker' },
   { key: 'scene',   path: 'scene/presence',  icon: '🌌', name: 'Scene Room' },

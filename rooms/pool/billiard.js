@@ -219,15 +219,15 @@ cues.position.set(HX - 0.004, 0, 0); cues.rotation.y = -Math.PI / 2;
 }
 scene.add(cues);
 
-// ---------- The way home: a gold portal in the middle of the back wall (behind you as you come in), "Gallery" over it ----------
+// ---------- The way home: a gold portal in the middle of the back wall (behind you as you come in), "Gallery" under it ----------
 const SWITCH_Y = 1.16;   // (the lantern switch's height)
 const home = makePortalFrame({ swirl: 'gold' });
 home.group.scale.setScalar(1.04);   // (about 48 by 76 cm: sits clear above the chair rail)
-home.group.position.set(0, 1.5, HZ - 0.045 * 1.04); home.group.rotation.y = Math.PI;
+home.group.position.set(0, 1.7, HZ - 0.045 * 1.04); home.group.rotation.y = Math.PI;   // (high enough for its name under it, over the chair rail)
 home.group.traverse(o => { o.userData.poolSwap = true; });
 scene.add(home.group);
-const homeWords = wallText('Gallery', { height: 0.24, glow: '#ffc35a' });
-homeWords.position.set(0, 2.5, HZ - 0.004); homeWords.rotation.y = Math.PI;
+const homeWords = wallText('Gallery', { height: 0.2, glow: '#ffc35a' });   // (under the frame)
+homeWords.position.set(0, 1.17, HZ - 0.004); homeWords.rotation.y = Math.PI;
 homeWords.traverse(o => { if (!o.userData.glow) o.userData.poolSwap = true; });
 scene.add(homeWords);
 let homeHover = false, homeGlow = 0;
@@ -265,7 +265,7 @@ onValue(ref(db, KEY + '/game/lantern'), snap => {   // (someone else flicked it,
   try { reflect(); } catch (e) {}
 });
 const flash = document.createElement('div');
-flash.style.cssText = 'position:fixed; inset:0; background:radial-gradient(ellipse at center, #fff4d6 0%, #ffd27a 45%, #e6a63c 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:40;';
+flash.style.cssText = 'position:fixed; inset:0; background:linear-gradient(#020308 0%, #060a16 65%, #0d1526 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:40;';
 document.body.appendChild(flash);
 let leaving = false;
 function swapBack() {
@@ -503,7 +503,7 @@ document.head.appendChild(css);
 const KEYS = [
   ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Right-drag', 'Look around'],
     ['Scroll', 'Zoom'], ['R', 'Look straight ahead again'], ['Right-click', 'Close whatever\'s open']]],
-  ['The room', [['Gold portal', 'In the middle of the back wall: back to the Doodle Gallery'],
+  ['The room', [['Gold portal', 'In the middle of the back wall: back to the Gallery'],
     ['Lantern switch', 'Beside the portal: the lanterns\' next color, for everyone'],
     ['Click the table', 'Play pool: Practice, or Two players taking turns']]],
   ['Pool', [['A D / right-drag / scroll', 'Free cam: walk round the table, look round, zoom'],

@@ -5,7 +5,7 @@
 // worked out once when the room loads and kept, so it costs nothing while you're in there), soft even light. The Maker
 // (maker/maker.js) and the Scene room (maker/scene.js) are both this room, at their own sizes.
 // Everything a site room has: the name box, snowmen walking about, chat, who's here, the portal home on the back wall
-// (click it to go back to the Doodle Gallery), and the ⌨ instructions button top left.
+// (click it to go back to the Gallery), and the ⌨ instructions button top left.
 // The holodeck (H, or the 🌌 button): the room becomes a scene (pieces/holodome.js): black ripple water spreads over
 // the floor, the room fades away, and a round wall and a shallow dome rise and close round everyone. It's shared:
 // whoever turns it on or picks a scene, everyone in the room sees it. Out on the water you can walk well past where
@@ -253,13 +253,13 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   portal.group.position.set(0, 1.75, HZ - 0.045);
   portal.group.rotation.y = Math.PI;   // (facing into the room)
   scene.add(portal.group);
-  const homeWords = wallText('Gallery', { height: 0.26, glow: '#ffc35a' });   // ("Gallery" in gold over it, above its lamp)
-  homeWords.position.set(0, 2.72 - 1.75, -0.041);   // (rides with the portal, on the wall over its lamp: shows and hides with it)
+  const homeWords = wallText('Gallery', { height: 0.22, glow: '#ffc35a' });   // ("Gallery" in gold under it)
+  homeWords.position.set(0, -0.53, -0.041);   // (rides with the portal, on the wall under it: shows and hides with it)
   homeWords.traverse(o => { if (!o.userData.glow) o.userData.portalFrame = true; });
   portal.group.add(homeWords);
   let homeHover = false, homeGlow = 0;
   const whiteout = document.createElement('div');
-  whiteout.style.cssText = 'position:fixed; inset:0; background:radial-gradient(ellipse at center, #fff4d6 0%, #ffd27a 45%, #e6a63c 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:5;';
+  whiteout.style.cssText = 'position:fixed; inset:0; background:linear-gradient(#020308 0%, #060a16 65%, #0d1526 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:5;';
   document.body.appendChild(whiteout);
   // ---------- The way out (🌀): while the holodeck's on, the portal home shows over the water where the back wall was ----------
   let exitShown = false;
@@ -566,10 +566,10 @@ export function startRoom({ key, title, HX, HZ, RH, dome: domeSize, bench: makeB
   // ---------- The instructions: the ⌨ button (top left) opens a card with every key ----------
   const KEYS = [
     ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Right-drag', 'Look around'],
-      ['Scroll', 'Zoom'], ['R', 'Look straight ahead again'], ['Portal (back wall)', 'Click it to go back to the Doodle Gallery']]],
+      ['Scroll', 'Zoom'], ['R', 'Look straight ahead again'], ['Portal (back wall)', 'Click it to go back to the Gallery']]],
     ['Holodeck (🌌)', [['H', 'Holodeck on and off, for everyone in the room'], ['🌌 button', 'Pick the scene (everyone sees it)' + (location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? ', or try your own pictures as the walls or the dome (just for you)' : '')],
       ['Out on the water', 'Walk anywhere inside the dome, well past where the walls were'],
-      ['🌀 Way out', 'Shows the portal home over the water (click it to go back to the Doodle Gallery); 🌀 again hides it']]],
+      ['🌀 Way out', 'Shows the portal home over the water (click it to go back to the Gallery); 🌀 again hides it']]],
     ...(bench ? bench.help : [])
   ];
   const keysBtn = document.createElement('button');

@@ -589,7 +589,7 @@ document.head.appendChild(keysCss);
 const KEYS = [
   ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'],
     ['Right-drag', 'Look around'], ['Space', 'Jump'], ['Shift', 'Sprint'], ['R', 'Look straight ahead again'], ['Scroll', 'Zoom'],
-    ['Portal (back wall)', 'Click it to go back to the Doodle Gallery']]],
+    ['Portal (back wall)', 'Click it to go back to the Gallery']]],
   ['Building (🧱 button)', [['W A S D', 'Float about'], ['Space / C', 'Float up / down'], ['Shift', 'Faster'],
     ['Click a cushion', 'Pick that square'], ['Arrow keys', 'Hop the picked square one over (up is away from you); you float along'],
     ['Numpad 1 to 9', 'Build on the square\'s nine spots (8 is always the far middle)'],
@@ -661,13 +661,13 @@ const portalFrame = makePortalFrame();
 portalFrame.group.position.set(0, 1.75, HZ - 0.045);   // (hung like a picture, its middle a little over eye height)
 portalFrame.group.rotation.y = Math.PI;   // facing into the room
 scene.add(portalFrame.group);
-const homeWords = wallText('Gallery', { height: 0.26, glow: '#ffc35a' });   // (over its picture lamp)
-homeWords.position.set(0, 2.72, HZ - 0.004); homeWords.rotation.y = Math.PI;
+const homeWords = wallText('Gallery', { height: 0.22, glow: '#ffc35a' });   // (under the frame)
+homeWords.position.set(0, 1.22, HZ - 0.004); homeWords.rotation.y = Math.PI;
 homeWords.traverse(o => { if (!o.userData.glow) o.userData.portalFrame = true; });
 scene.add(homeWords);
 let homeHover = false, homeGlow = 0;
 const whiteout = document.createElement('div');
-whiteout.style.cssText = 'position:fixed; inset:0; background:radial-gradient(ellipse at center, #fff4d6 0%, #ffd27a 45%, #e6a63c 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:5;';
+whiteout.style.cssText = 'position:fixed; inset:0; background:linear-gradient(#020308 0%, #060a16 65%, #0d1526 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:5;';
 document.body.appendChild(whiteout);
 let leaving = false;
 function goGallery() {

@@ -240,14 +240,14 @@ function setNeon(i) {
 }
 
 // The light panel on the left pier of the arch you come in by (ui/lightpanel.js): click it to step the room's color
-// for everyone. The way home is a small gold portal on the right pier, "Gallery" in gold over it (below).
+// for everyone. The way home is a small gold portal on the right pier, "Gallery" in gold under it (below).
 const panel = lightPanel(NEON_COLORS[0][1]);
 panel.position.set(T.LIGHT_PANEL.x, T.LIGHT_PANEL.y, T.LIGHT_PANEL.z);
 panel.rotation.y = T.LIGHT_PANEL.ry;   // facing into the room
 for (const m of panel.userData.solid) m.userData.lightSwitch = true;
 scene.add(panel);
 
-// The way home: a small gold portal on the arch's right pier (as you look out through it), "Gallery" in gold over it
+// The way home: a small gold portal on the arch's right pier (as you look out through it), "Gallery" in gold under it
 const HOME_S = 1.1;   // (about 51 by 81 cm)
 const home = makePortalFrame({ swirl: 'gold', lamp: false });
 home.group.scale.setScalar(HOME_S);
@@ -256,14 +256,14 @@ home.group.rotation.y = T.HOME_PORTAL.ry;
 home.group.traverse(o => { o.userData.poolSwap = true; });
 scene.add(home.group);
 const homeWords = wallText('Gallery', { height: 0.18, maxWidth: 0.8 });
-homeWords.position.set(T.HOME_PORTAL.x, T.HOME_PORTAL.y + 0.58, T.HOME_PORTAL.z - 0.004);
+homeWords.position.set(T.HOME_PORTAL.x, T.HOME_PORTAL.y - 0.56, T.HOME_PORTAL.z - 0.004);   // (under the frame)
 homeWords.rotation.y = T.HOME_PORTAL.ry;
 homeWords.traverse(o => { if (!o.userData.glow) o.userData.poolSwap = true; });
 scene.add(homeWords);
 let homeHover = false, homeGlow = 0;
 
 const swapFlash = document.createElement('div');
-swapFlash.style.cssText = 'position:fixed; inset:0; background:radial-gradient(ellipse at center, #fff4d6 0%, #ffd27a 45%, #e6a63c 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:40;';
+swapFlash.style.cssText = 'position:fixed; inset:0; background:linear-gradient(#020308 0%, #060a16 65%, #0d1526 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:40;';
 document.body.appendChild(swapFlash);
 function swapBack() {
   if (leaving || chair != null || anim) return;

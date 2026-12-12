@@ -69,11 +69,11 @@ const PORTAL_FS = `
                      * max(0.0, 0.4 + 0.6 * sin(time * (2.0 + s * 5.0) + s * 40.0)) * 1.1;   // (never below dark: no black specks)
     // the loop of light: a few strands round a tilted oval, slowly rocking, their bright heads racing round
     float tilt = 0.35 + 0.12 * sin(time * 0.3);
-    float ring = strand(p, 0.42, 0.68, tilt, 1.1, 0.0, 0.018)
-               + strand(p, 0.44, 0.70, tilt + 0.05, 1.1, 0.6, 0.010) * 0.7
-               + strand(p, 0.40, 0.65, tilt - 0.04, 1.1, 2.4, 0.012) * 0.5;
-    float halo = strand(p, 0.42, 0.68, tilt, 1.1, 0.0, 0.08) * 0.35;
-    col *= 1.0 - smoothstep(1.0, 0.6, length((rot(tilt) * p) / vec2(0.42, 0.68))) * 0.35;   // (darker in its heart)
+    vec2 q = (p - vec2(0.0, 0.08)) / 0.8;   // (the loop drawn a fifth smaller, a touch up so it floats over the puddle)
+    float ring = strand(q, 0.42, 0.68, tilt, 1.1, 0.0, 0.018)
+               + strand(q, 0.44, 0.70, tilt + 0.05, 1.1, 0.6, 0.010) * 0.7
+               + strand(q, 0.40, 0.65, tilt - 0.04, 1.1, 2.4, 0.012) * 0.5;
+    float halo = strand(q, 0.42, 0.68, tilt, 1.1, 0.0, 0.08) * 0.35;
     col += cMain * (ring * 1.6 + halo) + cHot * ring * 0.9;
     // a little pool of light rippling at the bottom
     float br = length((p - vec2(0.0, -0.88)) * vec2(1.0, 4.0));
@@ -237,9 +237,7 @@ export function makePortalFrame({ swirl = 'purple', lamp = true } = {}) {
     const spot = new THREE.SpotLight(0xffe2b8, 9, 2.6, 0.8, 0.7, 1);
     spot.position.set(0, ly - 0.03, lz + 0.05);
     spot.target.position.set(0, -fh * 0.15, 0);
-    const fill = new THREE.PointLight(0xffe6c8, 0.9, 1.8, 1);   // (and a gentle warm light from the front, so the whole frame reads)
-    fill.position.set(0, 0.1, 0.55);
-    outer.add(bar, bulb, arm, pool, spot, spot.target, fill);
+    outer.add(bar, bulb, arm, pool, spot, spot.target);   // (no extra light from the front: it showed as a blob on polished walls)
   }
   outer.traverse(o => { o.userData.portalFrame = true; });
   return {

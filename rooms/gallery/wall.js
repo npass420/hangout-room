@@ -1,7 +1,8 @@
 // =====================================================================================================================
 // >>>>> START OF FILE: Haven/rooms/gallery/wall.js <<<<<
 // The gallery's portal wall: the back wall (behind you as you come in), hung with the colored ring portals
-// (ui/portalframe.js), each in its own room's color, its name in engraved gold set into the wall over it.
+// (ui/portalframe.js), each in its own room's color under its little gold picture lamp, its name in engraved gold set
+// into the wall under it.
 //   Top row (as you face the wall, left to right):    Blocks (purple), Maker (gold), Scene (blue): the editors
 //   Bottom row:                                        Pool (red), Olympus (pearl): the games places
 // The Arcade isn't on the wall until it has games.
@@ -15,11 +16,11 @@ export const WALL_Z = 6;      // (the gallery is 12 m across: the back wall is 6
 export const SCALE = 1.6;     // (about 74 cm by 117 cm each)
 // (facing the wall you look along +z, so your left is +x: the list runs left to right as you see it)
 export const PORTRAITS = [
-  { room: 'game',    name: 'Blocks',  swirl: 'purple', glow: '#c08aff', x: 2.6,  y: 2.75 },
-  { room: 'maker',   name: 'Maker',   swirl: 'gold',   glow: '#ffc35a', x: 0,    y: 2.75 },
-  { room: 'scene',   name: 'Scene',   swirl: 'blue',   glow: '#6fb6ff', x: -2.6, y: 2.75 },
-  { room: 'pool',    name: 'Pool',    swirl: 'red',    glow: '#ff7a6a', x: 1.3,  y: 1.15 },
-  { room: 'olympus', name: 'Olympus', swirl: 'pearl',  glow: '#fff0c8', x: -1.3, y: 1.15 }
+  { room: 'game',    name: 'Blocks',  swirl: 'purple', glow: '#c08aff', x: 2.6,  y: 2.8 },
+  { room: 'maker',   name: 'Maker',   swirl: 'gold',   glow: '#ffc35a', x: 0,    y: 2.8 },
+  { room: 'scene',   name: 'Scene',   swirl: 'blue',   glow: '#6fb6ff', x: -2.6, y: 2.8 },
+  { room: 'pool',    name: 'Pool',    swirl: 'red',    glow: '#ff7a6a', x: 1.3,  y: 1.2 },
+  { room: 'olympus', name: 'Olympus', swirl: 'pearl',  glow: '#fff0c8', x: -1.3, y: 1.2 }
 ];
 export function homeSpot(room) {
   const p = PORTRAITS.find(p => p.room === room);

@@ -154,14 +154,14 @@ const home = makePortalFrame({ swirl: 'gold' });
 home.group.scale.setScalar(1.5);
 home.group.position.set(0, 1.5, HZ - 0.045 * 1.5); home.group.rotation.y = Math.PI;   // (the middle of the back wall: behind you as you come in)
 scene.add(home.group);
-const homeWords = wallText('Gallery', { height: 0.3, glow: '#ffc35a' });
-homeWords.position.set(0, 2.62, HZ - 0.004); homeWords.rotation.y = Math.PI;
+const homeWords = wallText('Gallery', { height: 0.24, glow: '#ffc35a' });   // (under the frame)
+homeWords.position.set(0, 0.78, HZ - 0.004); homeWords.rotation.y = Math.PI;
 scene.add(homeWords);
 // ---------- The light show and its six switches (back wall, its right corner as you face it) ----------
 const SWITCHES = [['off', 'Off'], ['shape', 'Shapes'], ['color', 'Color'], ['size', 'Size'], ['move', 'Movement'], ['speed', 'Speed']];
 const SW_Y = 1.3, SW_STEP = 0.24, SW_X0 = -(HX - 0.35);   // (the first switch nearest the corner, the rest toward the portal)
 const show = makeLightShow({ HX, HZ, RH, PANEL, keepOut: [
-  { x: 0, y: 2.05, w: 2.4, h: 2.3 },                                                  // (the portal home and "Gallery")
+  { x: 0, y: 1.85, w: 2.4, h: 2.6 },                                                  // (the portal home, its lamp and "Gallery" under it)
   { x: SW_X0 + SW_STEP * 2.5, y: SW_Y - 0.05, w: SW_STEP * 6 + 0.3, h: 0.7 }          // (the switches)
 ] });
 scene.add(show.group);
@@ -237,7 +237,7 @@ function flipSwitch(key) {   // a click on a switch: the next option, for everyo
 onValue(ref(db, KEY + '/game/neon'), snap => setNeon(snap.val()));      // (someone else turned it, or how the room was left)
 onValue(ref(db, KEY + '/game/lights'), snap => setLights(snap.val()));
 const flash = document.createElement('div');
-flash.style.cssText = 'position:fixed; inset:0; background:radial-gradient(ellipse at center, #fff4d6 0%, #ffd27a 45%, #e6a63c 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:40;';
+flash.style.cssText = 'position:fixed; inset:0; background:linear-gradient(#020308 0%, #060a16 65%, #0d1526 100%); opacity:0; pointer-events:none; transition:opacity 0.35s; z-index:40;';
 document.body.appendChild(flash);
 let leaving = false;
 function goHome() {

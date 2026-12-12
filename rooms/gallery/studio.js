@@ -3,7 +3,8 @@
 // walking around, the people in the room, chat, and the main loop.
 // This is where everyone arrives: you start a step out from the back wall, facing the doodle board, the neon ring
 // overhead. Behind you, the portal wall (wall.js): the colored ring portals hung in two rows, the editors (Blocks,
-// Maker, Scene) on top and the games places (Pool, Olympus) under them, each named in gold on the wall over it.
+// Maker, Scene) on top and the games places (Pool, Olympus) under them, each lit by its little picture lamp and named
+// in gold on the wall under it.
 // VERSION 16 (Haven: the portal wall)
 // =====================================================================
 import * as THREE from 'three';
@@ -214,17 +215,18 @@ for (const m of switchOrb.userData.solid) m.userData.lightSwitch = true;
 scene.add(switchOrb);
 
 // ---------- The portal wall: the back wall, behind you as you come in (wall.js) ----------
-// The colored ring portals in two rows, each in its room's color, its name in engraved gold on the wall over it.
+// The colored ring portals in two rows, each in its room's color under its little picture lamp, its name in engraved
+// gold on the wall under it.
 // Point at one: it brightens and its name glows; click: it flares, a golden flash, and you're there.
 const portraits = PORTRAITS.map(p => {
-  const frame = makePortalFrame({ swirl: p.swirl, lamp: false });
+  const frame = makePortalFrame({ swirl: p.swirl });   // (with its little picture lamp over it)
   frame.group.scale.setScalar(SCALE);
   frame.group.position.set(p.x, p.y, WALL_Z - 0.045 * SCALE);
   frame.group.rotation.y = Math.PI;   // (facing into the room)
   frame.group.traverse(o => { o.userData.portal = p.room; });
   scene.add(frame.group);
   const words = wallText(p.name, { height: 0.22, glow: p.glow });
-  words.position.set(p.x, p.y + 0.8, WALL_Z - 0.004); words.rotation.y = Math.PI;
+  words.position.set(p.x, p.y - 0.76, WALL_Z - 0.004); words.rotation.y = Math.PI;   // (under the frame)
   words.traverse(o => { if (!o.userData.glow) o.userData.portal = p.room; });   // (its name counts as a click on it too)
   scene.add(words);
   return { p, frame, words, glow: 0, flareAt: -1 };
@@ -656,9 +658,9 @@ canvas.addEventListener('wheel', e => {
   setFov(camera.fov + e.deltaY * 0.03);
 }, { passive: false });
 
-// ---------- The golden flash, for going through a portal ----------
+// ---------- The fade to the night sky, for going through a portal (the next room opens under the snow) ----------
 const whiteout = document.createElement('div');
-whiteout.style.cssText = 'position:fixed; inset:0; background:radial-gradient(ellipse at center, #fff4d6 0%, #ffd27a 45%, #e6a63c 100%); opacity:0; pointer-events:none; transition:opacity 0.2s; z-index:5;';
+whiteout.style.cssText = 'position:fixed; inset:0; background:linear-gradient(#020308 0%, #060a16 65%, #0d1526 100%); opacity:0; pointer-events:none; transition:opacity 0.2s; z-index:5;';
 document.body.appendChild(whiteout);
 
 // ---------- Mouse / touch ----------
