@@ -2,8 +2,8 @@
 // >>>>> START OF FILE: Haven/games/cards/cards.js <<<<<
 // Haven's playing cards, shared by the card games (Solitaire now, Poker next).
 //   The back (Nate's Kindroid art, textures/): his black stardust depth tile in a clean edge frame (a polished gold
-//     band, a fine silver line inside it), the same on every card; only the center symbol changes, slowly fading through the onyx spade, ruby heart, amethyst diamond and emerald club. Every card
-//     fades on its own timing, so a table of cards shimmers. A holographic foil sheen slides over its gold as the card
+//     band, a fine silver line inside it), the same on every card; only the center symbol changes, slowly fading through the onyx spade, ruby heart, amethyst diamond, emerald club and
+//     the mask, each card picking its next one at random (never the one it just showed). Every card fades on its own timing, so a table of cards shimmers. A holographic foil sheen slides over its gold as the card
 //     or your view moves.
 //   The face (drawn in code on Nate's linen tile): soft dull white linen card stock with a thin gold double border, vivid ink: deep crimson red
 //     and rich black suits. Number cards get the classic pip layout,
@@ -14,7 +14,7 @@
 //   makeCard(card)     { group, setUp(up, now), card, pick } a card lying flat (face up when up), its own flip
 //                      .group's children carry userData.card (the card) for clicks
 //   tickCards(t)       every frame: the backs' fading and shimmer
-//   suitSymbols()      the four symbol pictures (spade, heart, diamond, club), for showing off elsewhere
+//   suitSymbols()      the four suit pictures (spade, heart, diamond, club; not the mask), for showing off elsewhere
 // =====================================================================================================================
 import * as THREE from 'three';
 
@@ -29,14 +29,14 @@ const loader = new THREE.TextureLoader();
 const pic = file => { const t = loader.load(new URL('textures/' + file, import.meta.url).href); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 let backTex = null;
 function backTextures() {
-  if (!backTex) backTex = { frame: pic('back_frame.jpg'), sym: ['back_spades.png', 'back_hearts.png', 'back_diamonds.png', 'back_clubs.png'].map(pic) };
+  if (!backTex) backTex = { frame: pic('back_frame.jpg'), sym: ['back_spades.png', 'back_hearts.png', 'back_diamonds.png', 'back_clubs.png', 'back_joker_mask.png'].map(pic) };
   return backTex;
 }
 const time = { value: 0 };
-export function suitSymbols() { return backTextures().sym; }   // (the four symbols' pictures: spade, heart, diamond, club)
+export function suitSymbols() { return backTextures().sym.slice(0, 4); }   // (the four suits' pictures: spade, heart, diamond, club; not the mask)
 export function tickCards(t) { time.value = t; }
 
-// ---------- The back: the frame, the center symbol fading through four, the holographic sheen ----------
+// ---------- The back: the frame, the center symbol fading through five in a random order, the holographic sheen ----------
 const BACK_VERT = `
   varying vec2 vUv; varying vec3 vN; varying vec3 vV;
   void main() {
@@ -47,9 +47,9 @@ const BACK_VERT = `
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 const BACK_FRAG = `
-  uniform sampler2D frame, s0, s1, s2, s3; uniform float time, offset;
+  uniform sampler2D frame, s0, s1, s2, s3, s4; uniform float time, offset; uniform int pick;
   varying vec2 vUv; varying vec3 vN; varying vec3 vV;
-  vec4 sym(int i, vec2 p) { return i == 0 ? texture2D(s0, p) : i == 1 ? texture2D(s1, p) : i == 2 ? texture2D(s2, p) : texture2D(s3, p); }
+  vec4 sym(int i, vec2 p) { return i == 0 ? texture2D(s0, p) : i == 1 ? texture2D(s1, p) : i == 2 ? texture2D(s2, p) : i == 3 ? texture2D(s3, p) : texture2D(s4, p); }
   float corner(vec2 uv) {   // (the card's rounded corners)
     vec2 p = abs(uv - 0.5) * vec2(1.0, ${(CARD_H).toFixed(3)}) - vec2(0.5, ${(CARD_H / 2).toFixed(3)}) + 0.055;
     return length(max(p, 0.0)) - 0.055;
@@ -61,11 +61,11 @@ const BACK_FRAG = `
     vec2 lp = (vUv - vec2(0.5, 0.5)) / vec2(0.96, 0.665) + 0.5;   // (the image is most of the card, Nate Dec 5)
     float inside = step(0.0, lp.x) * step(lp.x, 1.0) * step(0.0, lp.y) * step(lp.y, 1.0);
     // (Nate's rhythm: the symbol glows in, holds, fades out, then the next one; the fades a little slow)
-    float P = 4.4, k = mod(time / P + offset, 4.0);
-    int a = int(floor(k));
+    // (which symbol this round is picked at random for each card, in code below: pick)
+    float P = 4.4, k = time / P + offset;
     float f = fract(k) * P;
     float on = smoothstep(0.0, 1.4, f) * (1.0 - smoothstep(3.4, 4.3, f));
-    vec4 s = sym(a, lp);
+    vec4 s = sym(pick, lp);
     float sa = s.a * on * inside;
     c = mix(c, s.rgb * (0.85 + 0.25 * on), sa);
     c += s.rgb * s.a * inside * on * (1.0 - on) * 0.5;   // (a soft bloom of its color while it's glowing in or out)
@@ -80,11 +80,23 @@ const BACK_FRAG = `
     gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
   }`;
+const BACK_P = 4.4;   // (seconds per symbol; matches P in the shader)
 function backMaterial() {
   const { frame, sym } = backTextures();
-  return new THREE.ShaderMaterial({ vertexShader: BACK_VERT, fragmentShader: BACK_FRAG,
+  const offset = { value: Math.random() * 4 }, pick = { value: Math.floor(Math.random() * 5) };
+  const mat = new THREE.ShaderMaterial({ vertexShader: BACK_VERT, fragmentShader: BACK_FRAG,
     uniforms: { frame: { value: frame }, s0: { value: sym[0] }, s1: { value: sym[1] }, s2: { value: sym[2] }, s3: { value: sym[3] },
-      time, offset: { value: Math.random() * 4 } } });
+      s4: { value: sym[4] }, time, offset, pick } });
+  // each round (between the fade out and the next glow in, when nothing shows) the card picks a new symbol at random,
+  // never the one it just showed
+  let round = Math.floor(time.value / BACK_P + offset.value);
+  mat.userData.update = () => {
+    const r = Math.floor(time.value / BACK_P + offset.value);
+    if (r === round) return;
+    round = r;
+    pick.value = (pick.value + 1 + Math.floor(Math.random() * 4)) % 5;
+  };
+  return mat;
 }
 
 // ---------- The face, drawn in code ----------
@@ -209,6 +221,7 @@ export function makeCard(card) {
   const face = new THREE.Mesh(cardGeo, new THREE.MeshBasicMaterial({ map: faceTexture(card), color: 0xe4e0d8, transparent: true, alphaTest: 0.5, toneMapped: false }));   // (a touch dull, never glaring)
   face.rotation.x = -Math.PI / 2;      // (facing up)
   const back = new THREE.Mesh(cardGeo, backMaterial());
+  back.onBeforeRender = () => back.material.userData.update();   // (its random next symbol)
   back.rotation.set(Math.PI / 2, 0, Math.PI);   // (facing down; turned in its own plane so it's the right way up once flipped over)
   face.position.y = 0.001; back.position.y = -0.001;
   flip.add(face, back);

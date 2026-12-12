@@ -9,7 +9,8 @@
 //   (Nate, Dec 5): the card you carry glows and whatever pile it's over gets a gold outline round the whole pile,
 //   legal or not; a move that doesn't fit glides back. A trail of sparkles follows it. Magnet help: carry it near a place it can legally go
 //   and it's pulled toward it, harder the closer you get; let go inside the pull and it drops there. Nothing ever
-//   moves on its own: you pick it up and bring it over. Cards travel in a
+//   moves on its own: you pick it up and bring it over. Double-click (Nate, Dec 8) sends a card to its ace pile, only
+//   there and only when it fits; anything else, nothing happens. Cards travel in a
 //   little arc with their shadows under them; turning a card face up sparkles; a card landing on its foundation
 //   bursts in sparkles of its suit's color. Click the deck to turn cards over; when it's empty, click it to turn the
 //   pile back. Kings go into empty columns, aces start the foundations, red on black down the columns.
@@ -540,11 +541,20 @@ export function startSolitaire({ renderer, canvas, sid, watching = false, onLeav
     const to = h.snap || pileAt(new THREE.Vector3(h.p.x + h.dx, 0, h.p.z + h.dz + CARD_H * 0.2));
     if (!to || !tryMove(h.from, h.i, to)) layout();   // (no good: it glides back where it came from)
   }
+  // a double-click sends a card to its ace pile, and only there: the top card of a column or the turned cards (or a
+  // foundation's own top: nothing), when it fits; otherwise nothing happens (Nate, Dec 8)
+  function onDouble(e) {
+    if (watching || !st || finishing || e.button !== 0) return;
+    const u = cardUnder(e);
+    if (!u || u.kind !== 'card' || !canLift(u.w) || u.w.key[0] === 'f') return;
+    for (let f = 0; f < 4; f++) if (fits(u.w.key, u.w.i, 'f' + f)) { tryMove(u.w.key, u.w.i, 'f' + f); return; }
+  }
   canvas.addEventListener('pointerdown', onDown);
   const onColLeave = () => { pointCol = null; };
   canvas.addEventListener('pointerleave', onColLeave);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
+  canvas.addEventListener('dblclick', onDouble);
 
   // ---------- The camera ----------
   // (Nate, Dec 5: a nice up close view of both rows.) The view looks down at about 50 degrees, as close as fits the
@@ -759,6 +769,7 @@ export function startSolitaire({ renderer, canvas, sid, watching = false, onLeav
   }
   function stop() {
     canvas.removeEventListener('pointerdown', onDown);
+    canvas.removeEventListener('dblclick', onDouble);
     canvas.removeEventListener('pointerleave', onColLeave);
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
