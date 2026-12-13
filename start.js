@@ -5,7 +5,7 @@
 // with the name box over it. Type your name (or keep the saved one) and press Enter or ✓ to step in.
 // ?room=game opens Blocks instead, ?room=maker the Maker and ?room=scene the Scene Room (the editors, the top row of
 // the gallery's portal wall), ?room=pool Pool and ?room=olympus the Olympus garden (the bottom row), and ?room=arcade
-// the Arcade (not on the wall until it has games). Your name is asked once per visit: once you've come in, every
+// the Arcade, ?room=mansion the Mansion. Your name is asked once per visit: once you've come in, every
 // room after that (through any portal) takes you straight in, still under the snow, but no name box.
 // =====================================================================
 const ROOMS = {
@@ -15,7 +15,8 @@ const ROOMS = {
   scene:   { name: 'Scene Room', file: './rooms/maker/scene.js' },
   pool:    { name: 'Pool', file: './rooms/pool/billiard.js' },
   olympus: { name: 'Olympus Garden', file: './rooms/olympus/olympus.js' },
-  arcade:  { name: 'Arcade', file: './rooms/arcade/arcade.js' }
+  arcade:  { name: 'Arcade', file: './rooms/arcade/arcade.js' },
+  mansion: { name: 'Mansion', file: './rooms/mansion/mansion.js' }
 };
 const asked = new URLSearchParams(location.search).get('room');
 const room = ROOMS[asked] ? asked : 'gallery';
