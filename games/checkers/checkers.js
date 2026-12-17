@@ -418,6 +418,7 @@ export function startCheckers({ center, top, cell, parent, glowLayer = 1, onView
     refreshOffer();
     const show = G.shown && G.st && (panelOpen || viewing || (mySide() && !viewing));
     panel.classList.toggle('on', !!show);
+    dockPanel(panel, viewing);   // (while you play it sits in the ☰ menu, off the board)
     if (!show) return;
     const st = G.st, side = mySide(), alone = solo();
     el.buttons.textContent = '';
@@ -482,5 +483,19 @@ export function startCheckers({ center, top, cell, parent, glowLayer = 1, onView
     refresh: refreshPanel,
     update(t) { if (G.J) G.J.update(t); }
   };
+}
+// While you play, the game's panel sits inside the ☰ menu (bottom right), off the board; setting up, it floats as before.
+function dockPanel(panel, playing) {
+  if (!document.getElementById('dockCss')) {
+    const c = document.createElement('style'); c.id = 'dockCss';
+    c.textContent = `.panel.docked { position: static !important; transform: none !important; left: auto !important; top: auto !important; bottom: auto !important;
+      background: transparent !important; box-shadow: none !important; backdrop-filter: none !important; padding: 0 0 8px !important; min-width: 0 !important;
+      margin-bottom: 8px; border-bottom: 1px solid rgba(201,162,39,0.35); }`;
+    document.head.appendChild(c);
+  }
+  const menu = playing && document.getElementById('menu');
+  if (menu) { if (panel.parentNode !== menu) { menu.prepend(panel); document.body.classList.add('menuOpen'); } }
+  else if (panel.parentNode !== document.body) document.body.appendChild(panel);
+  panel.classList.toggle('docked', !!menu);
 }
 // >>>>> END OF FILE: Haven/games/checkers/checkers.js <<<<<

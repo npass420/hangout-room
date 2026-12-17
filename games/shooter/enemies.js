@@ -24,19 +24,19 @@ import { crystalMaterial } from '../../shared/crystal.js';
 //   side · 'fan5' wide fan of 5 · 'needle' one fast needle · 'curl' two curling needles from the blade tips ·
 //   'ring' a small ring · 'launch' sends out darts and fires once · 'heavy' fans and rings
 export const TYPES = {
-  dart:     { hp: 2,    r: 0.3,  score: 10,   color: 'violet', speed: 7.0, fire: 'one',    dive: true },
-  hornet:   { hp: 4,    r: 0.34, score: 15,   color: 'pink',   speed: 6.2, fire: 'burst',  dive: true },
-  moth:     { hp: 5,    r: 0.4,  score: 20,   color: 'violet', speed: 4.8, fire: 'fan3' },
-  raptor:   { hp: 5,    r: 0.36, score: 25,   color: 'red',    speed: 8.0, fire: 'needle', dive: true },
-  lancer:   { hp: 7,    r: 0.36, score: 25,   color: 'gold',   speed: 6.0, fire: 'pair' },
-  scarab:   { hp: 12,   r: 0.42, score: 40,   color: 'gold',   speed: 4.6, fire: 'fan5' },
-  mantis:   { hp: 8,    r: 0.42, score: 30,   color: 'pink',   speed: 5.6, fire: 'curl' },
-  spinner:  { hp: 7,    r: 0.38, score: 30,   color: 'gold',   speed: 5.2, fire: 'ring' },
-  carrier:  { hp: 30,   r: 0.72, score: 120,  color: 'violet', speed: 3.2, fire: 'launch', big: 1.5 },
-  sentinel: { hp: 42,   r: 0.72, score: 200,  color: 'pink',   speed: 3.6, fire: 'heavy',  big: 1.6 },
-  orb:      { hp: 22,   r: 0.52, score: 100,  color: 'violet', big: 1.5 },
-  warden:   { hp: 520,  r: 1.25, score: 1500, color: 'violet', big: 2.4 },
-  queen:    { hp: 2600, r: 1.5,  score: 5000, color: 'pink',   big: 3.2 }
+  dart:     { hp: 20,   r: 0.3,  score: 10,   color: 'violet', speed: 7.0, fire: 'one',    dive: true },
+  hornet:   { hp: 40,   r: 0.34, score: 15,   color: 'pink',   speed: 6.2, fire: 'burst',  dive: true },
+  moth:     { hp: 50,   r: 0.4,  score: 20,   color: 'violet', speed: 4.8, fire: 'fan3' },
+  raptor:   { hp: 50,   r: 0.36, score: 25,   color: 'red',    speed: 8.0, fire: 'needle', dive: true },
+  lancer:   { hp: 70,   r: 0.36, score: 25,   color: 'gold',   speed: 6.0, fire: 'pair' },
+  scarab:   { hp: 120,  r: 0.42, score: 40,   color: 'gold',   speed: 4.6, fire: 'fan5' },
+  mantis:   { hp: 80,   r: 0.42, score: 30,   color: 'pink',   speed: 5.6, fire: 'curl' },
+  spinner:  { hp: 70,   r: 0.38, score: 30,   color: 'gold',   speed: 5.2, fire: 'ring' },
+  carrier:  { hp: 300,  r: 0.72, score: 120,  color: 'violet', speed: 3.2, fire: 'launch', big: 1.5 },
+  sentinel: { hp: 420,  r: 0.72, score: 200,  color: 'pink',   speed: 3.6, fire: 'heavy',  big: 1.6 },
+  orb:      { hp: 220,  r: 0.52, score: 100,  color: 'violet', big: 1.5 },
+  warden:   { hp: 5200, r: 1.25, score: 1500, color: 'violet', big: 2.4 },
+  queen:    { hp: 26000, r: 1.5,  score: 5000, color: 'pink',   big: 3.2 }
 };
 
 export function makeKit({ envMap = null } = {}) {

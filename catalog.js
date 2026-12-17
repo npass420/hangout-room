@@ -11,6 +11,20 @@ export const OBJECTS = {
   },
   'Star Shooter': {
     'Ship (T: wings, shield)': 'games/shooter/ship.js#ship'
+  },
+  'Chess': {
+    'Chess set (on its board)': 'games/chess/chessset.js',
+    'Chess board': 'games/chess/chessboard.js',
+    'Chess king (T: white, black)': 'games/chess/chesspieces.js#king',
+    'Chess queen (T: white, black)': 'games/chess/chesspieces.js#queen',
+    'Chess rook (T: white, black)': 'games/chess/chesspieces.js#rook',
+    'Chess bishop (T: white, black)': 'games/chess/chesspieces.js#bishop',
+    'Chess knight (T: white, black)': 'games/chess/chesspieces.js#knight',
+    'Chess pawn (T: white, black)': 'games/chess/chesspieces.js#pawn'
+  },
+  'Gallery': {
+    'Card table (red wood, rubies)': 'rooms/gallery/cardtable.js',
+    'Card table chair': 'rooms/gallery/cardchair.js'
   }
 };
 // >>>>> END OF FILE: Haven/catalog.js <<<<<

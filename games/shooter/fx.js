@@ -183,7 +183,8 @@ export function makeSpace(scene, look) {
   let rockT = 0;
   function newRock(size) {
     const side = Math.random() < 0.5 ? -1 : 1;
-    return { on: true, x: side * (25 + Math.random() * 80), y: -140 - Math.random() * 90, z: -280 - Math.random() * 60, s: size,   // (truly far: deep below and ahead; they drift slowly and slide out of view at the bottom)
+    return { on: true, x: side * (70 + Math.random() * 90), y: -210 - Math.random() * 80, z: -280 - Math.random() * 60, s: size,   // (Nate, Dec 13: further out to the sides, never under the fight)
+        // (truly far: deep below and ahead; they drift slowly and slide out of view at the bottom)
       rx: Math.random() * 6, ry: Math.random() * 6, sx: (Math.random() - 0.5) * 0.08, sy: (Math.random() - 0.5) * 0.1, sp: 4 + Math.random() * 3 };
   }
   // planets: big worlds far below, passing once each stage (placed by how far through the stage you are)
@@ -204,9 +205,9 @@ export function makeSpace(scene, look) {
           float bands = 0.5 + 0.5 * sin(p.y * 14.0 + n(p * 3.0 + uSeed) * 4.0);
           vec3 c = mix(uA, uB, bands * 0.8 + n(p * 9.0 + uSeed) * 0.2);
           float light = clamp(dot(vN, normalize(vec3(-0.5, 0.7, 0.4))), 0.0, 1.0);
-          c *= 0.08 + light * 0.9;
+          c *= (0.08 + light * 0.9) * 0.6;   // (Nate, Dec 13: dimmer, so they stay backdrop)
           float rim = pow(1.0 - max(dot(vN, vV), 0.0), 3.0);
-          c += uRim * rim * 1.3;
+          c += uRim * rim * 0.8;
           gl_FragColor = vec4(c, 1.0);
         }`,
       toneMapped: false

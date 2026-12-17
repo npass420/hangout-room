@@ -1,5 +1,5 @@
 // =====================================================================================================================
-// >>>>> START OF FILE: Haven/games/shooter/ship.js <<<<<
+// >>>>> START OF FILE: Studio/games/shooter/ship.js (file 3 of 3, 221 lines) <<<<<
 // Star Shooter's ship (Nate, Dec 12: his Kindroid picture refs/ship.png for the look, his round drawing refs/ship_layout.png
 // for the shape, refs/ship_barrel.png and refs/ship_thruster.png for the pods), built in code, both sides the same.
 // It flies rounded end first (forward is -z).
@@ -7,8 +7,8 @@
 //     crystal canopy (shared/crystal.js) in a gold ring on top, the main engine glowing at its narrow back end.
 //   - The front barrels: a short black pod on each shoulder, a gold collar, a glowing emerald muzzle ring at its front
 //     (the shots fire from these).
-//   - The back thrusters: a long pod on each back side, gold bands, a glowing emerald engine ring at its back and a
-//     flickering flame behind it.
+//   - The back thrusters: a long pod on each back side, gold bands, a glowing emerald engine ring at its back round a
+//     solid glowing face (Nate, Dec 14: no flame, and no seeing into the pod through the ring).
 //   - Speed: small crystal wings grow off the thrusters (one speed power up), full wings with gold edges (two).
 //   - Shield: emerald bubbles round the whole ship, shimmering: one layer for each hit it can still take (Nate, Dec 12:
 //     1, 2 or 3 layers, one inside the next; a layer pops off when it's hit).
@@ -49,6 +49,7 @@ export function makeShip({ envMap = null } = {}) {
   const crystal = crystalMaterial({ look: 'emerald', base: { color: 0x02140c, clearcoat: 1, envMapIntensity: 0.9 }, all: true, envMap, scale: 2.2 });
   const glow = new THREE.MeshBasicMaterial({ color: EMERALD, toneMapped: false });
   const coreTex = glowTex('rgba(235,255,245,1)', 'rgba(45,255,160,0.85)');
+  const capMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x0b6a45), toneMapped: false });   // (the solid glowing face inside each ring)
   const add = (parent, geo, mat, setup) => { const m = new THREE.Mesh(geo, mat); if (setup) setup(m); parent.add(m); return m; };
   const tube = (parent, pts, r, closed = true) => add(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed, 'centripetal'), pts.length * 2, r, 8, closed), gold);
   const ring = (parent, r, tr, z, mat = gold) => add(parent, new THREE.TorusGeometry(r, tr, 12, 48), mat, m => { m.position.z = z; });
@@ -75,19 +76,17 @@ export function makeShip({ envMap = null } = {}) {
   }
   // the main engine at the narrow back end
   const tailZ = 0.9 * HL / 2, tailR = (HW / 2) * eggR(0.9);
-  function engine(into, z, r, len) {   // a glowing ring, a bright core and a flame, facing back (+z)
+  function engine(into, z, r) {   // a glowing ring round a solid glowing face, facing back (+z); no flame (Nate, Dec 14)
     const parent = new THREE.Group(); into.add(parent);
     ring(parent, r, r * 0.16, z, gold);
     ring(parent, r * 0.78, r * 0.1, z + 0.004, glow);
-    add(parent, new THREE.CircleGeometry(r * 0.75, 32), new THREE.MeshBasicMaterial({ map: coreTex, transparent: true, toneMapped: false }), m => { m.position.z = z + 0.006; });
-    const flame = add(parent, new THREE.ConeGeometry(r * 0.7, len, 24, 1, true).translate(0, -len / 2, 0).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: coreTex, color: EMERALD, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, opacity: 0.8 }),
-      m => { m.position.z = z + 0.01; });
-    flame.raycast = () => {};
-    engines.push({ flame, len });
+    add(parent, new THREE.CircleGeometry(r * 0.8, 40), capMat, m => { m.position.z = z + 0.002; });   // (a solid face: you never see into the pod)
+    const coreM = new THREE.MeshBasicMaterial({ map: coreTex, transparent: true, depthWrite: false, toneMapped: false });
+    add(parent, new THREE.CircleGeometry(r * 0.75, 32), coreM, m => { m.position.z = z + 0.006; });
+    engines.push({ coreM });
     return parent;
   }
-  engine(hull, tailZ, tailR * 0.92, 0.22).scale.y = HH / HW;   // (flattened like the hull's tail)
+  engine(hull, tailZ, tailR * 0.92).scale.y = HH / HW;   // (flattened like the hull's tail)
 
   // ----- a pod: a black egg on a pylon, gold rings round it -----
   function pod({ x, z, len, rad, front }) {
@@ -104,11 +103,12 @@ export function makeShip({ envMap = null } = {}) {
       const mz = zAt(u0), mr = rAt(u0);
       ring(g, mr, mr * 0.17, mz, gold);
       ring(g, mr * 0.7, mr * 0.12, mz - 0.004, glow);
-      add(g, new THREE.CircleGeometry(mr * 0.68, 32), new THREE.MeshBasicMaterial({ map: coreTex, transparent: true, toneMapped: false }), m => { m.position.z = mz - 0.006; m.rotation.y = Math.PI; });
+      add(g, new THREE.CircleGeometry(mr * 0.74, 40), capMat, m => { m.position.z = mz - 0.003; m.rotation.y = Math.PI; });   // (a solid face behind the glow)
+      add(g, new THREE.CircleGeometry(mr * 0.68, 32), new THREE.MeshBasicMaterial({ map: coreTex, transparent: true, depthWrite: false, toneMapped: false }), m => { m.position.z = mz - 0.006; m.rotation.y = Math.PI; });
     } else {       // gold bands, and the engine at its back
       band(-0.3, -0.2);
       band(0.36, 0.46);
-      engine(g, zAt(u1), rAt(u1), 0.3);
+      engine(g, zAt(u1), rAt(u1));
       // a row of emerald lights in gold rims along its top
       for (const u of [-0.6, -0.45]) {
         const p = new THREE.Vector3(0, rAt(u) * 0.98, zAt(u));
@@ -184,11 +184,8 @@ export function makeShip({ envMap = null } = {}) {
     setCore(on) { core.visible = !!on; },
     tick(dt, t) {
       tickCrystal(t);
-      for (const [i, e] of engines.entries()) {
-        const fl = 0.85 + 0.15 * Math.sin(t * 37 + i * 2.1) + 0.08 * Math.sin(t * 61 + i);
-        e.flame.scale.set(1, 1, (0.35 + thrust * 0.75) * fl);
-        e.flame.material.opacity = 0.55 + 0.3 * thrust;
-      }
+      for (const [i, e] of engines.entries())   // (the engines' glow breathes a little, brighter with more thrust)
+        e.coreM.opacity = Math.min(1, 0.6 + 0.3 * thrust + 0.08 * Math.sin(t * 9 + i * 2.1));
       // the wings grow in (and shrink away) smoothly
       for (let i = 0; i < 2; i++) {
         const want = wingN === i + 1 ? 1 : 0;
@@ -221,4 +218,4 @@ export function build(id = 'ship', state = 0) {
   holder.userData.tick = (dt, t) => { s.group.position.y = 0.32 + Math.sin(t * 1.6) * 0.02; s.group.rotation.z = Math.sin(t * 1.1) * 0.04; s.tick(dt, t); };
   return holder;
 }
-// >>>>> END OF FILE: Haven/games/shooter/ship.js <<<<<
+// >>>>> END OF FILE: Studio/games/shooter/ship.js (file 3 of 3, 221 lines) <<<<<

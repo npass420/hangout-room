@@ -311,6 +311,7 @@ export function startOthello({ center, top, cell, parent, board, onView = () => 
     refreshOffer();
     const show = G.shown && G.st && (panelOpen || viewing || (mySide() && !viewing));
     panel.style.display = show ? 'block' : 'none';
+    dockPanel(panel, viewing);   // (while you play it sits in the ☰ menu, off the board)
     if (!show) return;
     const st = G.st, side = mySide(), alone = solo();
     el.buttons.textContent = '';
@@ -327,7 +328,7 @@ export function startOthello({ center, top, cell, parent, board, onView = () => 
         button('Play both sides', () => players(0), true);
       }
       else if (open) { s = `${name(3 - open)} is waiting for a partner`; button(`Join as ${SIDES[open]}`, join, true); }
-      else s = st.cpu ? `${name(1)} is playing the computer` : `${name(1)} and ${name(2)} are playing`;
+      else s = st.cpu ? `${name(1)} is playing the computer` : alone ? `${name(1)} is playing` : `${name(1)} and ${name(2)} are playing`;
       button('Close', closePanel);
     } else if (!bothIn()) {
       s = 'Waiting for someone to join…';
@@ -348,7 +349,7 @@ export function startOthello({ center, top, cell, parent, board, onView = () => 
       if (!alone && !st.over) button('Resign', () => tx(st2 => (st2.over || st2['p' + side] !== myId ? undefined : { ...st2, over: 1, winner: 3 - side, moveNo: (st2.moveNo || 0) + 1 })), false, true);
     }
     el.status.textContent = s;
-    el.players.textContent = (st.cpu ? `Black: ${name(1)} · White: Computer` : `Black: ${name(1) || 'open'} · White: ${name(2) || 'open'}`) +
+    el.players.textContent = (st.cpu ? `Black: ${name(1)} · White: Computer` : alone ? `Black and White: ${name(1)}` : `Black: ${name(1) || 'open'} · White: ${name(2) || 'open'}`) +
       ` · ${count(st.board, 1)} – ${count(st.board, 2)}`;
   }
 
@@ -376,5 +377,19 @@ export function startOthello({ center, top, cell, parent, board, onView = () => 
     refresh: refreshPanel,
     update() {}
   };
+}
+// While you play, the game's panel sits inside the ☰ menu (bottom right), off the board; setting up, it floats as before.
+function dockPanel(panel, playing) {
+  if (!document.getElementById('dockCss')) {
+    const c = document.createElement('style'); c.id = 'dockCss';
+    c.textContent = `.panel.docked { position: static !important; transform: none !important; left: auto !important; top: auto !important; bottom: auto !important;
+      background: transparent !important; box-shadow: none !important; backdrop-filter: none !important; padding: 0 0 8px !important; min-width: 0 !important;
+      margin-bottom: 8px; border-bottom: 1px solid rgba(201,162,39,0.35); }`;
+    document.head.appendChild(c);
+  }
+  const menu = playing && document.getElementById('menu');
+  if (menu) { if (panel.parentNode !== menu) { menu.prepend(panel); document.body.classList.add('menuOpen'); } }
+  else if (panel.parentNode !== document.body) document.body.appendChild(panel);
+  panel.classList.toggle('docked', !!menu);
 }
 // >>>>> END OF FILE: Haven/games/othello/othello.js <<<<<
