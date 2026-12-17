@@ -2,28 +2,29 @@
 // >>>>> START OF FILE: Haven/rooms/olympus/summon.js <<<<<
 // Summoning a game from the circle in the middle of the marble table.
 //   1  click the circle: its burning ring flares and a shimmer runs once round it; a soft column of gold light rises
-//      out of the portal, and up out of it come the games, side by side right above the circle, each turning slowly
-//      with its name glowing above it in gold: Checkers (one crimson checker and one violet) and Othello (one disc
-//      white side up and one black side up)
-//   2  click a game: its pieces burst into sparks, a stream of gold star dust swirls up out of the portal and showers
-//      down over the table, and that game's board forms out of it from the middle outward, a band of glittering gold
-//      running at its forming edge: the marble checkerboard (its gold rim lines lighting last, and its own soft
-//      lights: a warm key from above and a cool edge light from low across it), or the crystal and gold Othello
-//      board (pieces/othelloboard.js). (The pieces only come onto it in the game itself: checkers.js, othello.js.)
-//      Solitaire (two cards, one face up, one showing its back) is its own game in its own scene: click it and its
-//      cards burst into sparks and onLaunch('solitaire') sparkles you away to it (the room's sessions.js); no board.
-//      The games always line up across your view, facing you, so their names never stack up from an angle.
-//   3  click the circle again (with the pieces floating), or press Esc: they sink back into the portal.
+//      out of the portal, and up out of it come the three games, side by side over the circle: each a gold ring
+//      standing on edge round a window of deep night with stars drifting in it, the game's own piece turning slowly
+//      in front of it (a crimson checker, an Othello disc, a white marble king), its name on a black and gold plate
+//      under it. Point at one and it comes forward a little and grows, its ring burning brighter, the stars in its
+//      window swirling faster, its piece turning toward you and its name lighting up; the others dim back.
+//   2  click one: its piece bursts, a stream of gold star dust swirls up out of the portal and showers down over the
+//      table, and that game's board forms out of it from the middle outward, a band of glittering gold running at its
+//      forming edge: the marble checkerboard (its gold rim lines lighting last, and its own soft lights), the crystal
+//      and gold Othello board (games/othello/othelloboard.js) or the galaxy crystal chess board
+//      (games/chess/chessboard.js). (The pieces only come onto it in the game itself: checkers.js, othello.js, chess.js.)
+//      The row always faces you, so the names never stack up from an angle.
+//   3  click the circle again (with the games up), or press Esc: they sink back into the portal.
 //      Esc with the board out: it dissolves from its corners inward into gold dust, which pours back into the portal.
 //   makeSummon({ top, glowLayer, onChoose, onBoard, onLaunch, renderer })   top: the table top's height (the circle at x = 0, z = 0);
 //                                  renderer: for the board's soft reflections;
-//                                  onChoose(game): you chose a game ('checkers' or 'othello'); onBoard(on): the board has arrived, or is leaving
+//                                  onChoose(game): you chose a game ('checkers', 'othello' or 'chess'); onBoard(on): the board has arrived, or is leaving
 //     .group                          add it to the scene
 //     .circleClicked()  .choose(game)  .back()   what clicks and Esc do;  .buildNow(game) / .dismiss(): someone else did
-//     .game                           the game whose board is out (or forming): 'checkers' or 'othello'
+//     .hover(game)                    the game being pointed at (or null)
+//     .game                           the game whose board is out (or forming)
 //     .board                          the Othello board (its flood() and restore() for a game's end)
 //     .CELL, .TOP                     one square across, and the squares' top above the table (the game's board)
-//     .cellOf(game), .topOf(game)     the same for either game
+//     .cellOf(game), .topOf(game)     the same for any game
 //     .update(dt, camera)             every frame (the camera: the games turn to face it)
 //     .state                          'idle', 'menu', 'board' (or 'busy' while something is happening)
 // Anything clickable in it carries userData.summonPick: the game it picks.
@@ -34,15 +35,17 @@ import { makeCheckerboard, SQUARES_TOP, LIFT } from '../../games/checkers/checke
 import { softEnv } from '../../shared/pieceenv.js';
 import { makeOthelloDisc } from '../../games/othello/othellodisc.js';
 import { makeOthelloBoard } from '../../games/othello/othelloboard.js';
-import { makeCard, tickCards } from '../../games/cards/cards.js';
+import { makeChessBoard } from '../../games/chess/chessboard.js';
+import { makePiece, alive } from '../../games/chess/chesspieces.js';
 
 const BOARD = 1.15;                   // the checkerboard across: nearly to the table's corner jewels (the table is 1.4)
 const RING_R = 0.4 * 0.912;           // the circle's burning ring (its ridge)
 const PORTAL_R = 0.17;                // the portal's well, where things come up out of
 const FLOAT_Y = 0.36;                 // how high the floating pieces hang over the table
 const MOTES = 2600;                   // the motes that build the board
-const CHOICE_X = 0.24;                // the games in a row across the circle, this far apart
-const LAUNCH = new Set(['solitaire']);   // the games that are their own scene (no board on the table)
+const CHOICE_X = 0.27;                // the games in a row across the circle, this far apart
+const GAMES = ['checkers', 'othello', 'chess'];   // (the games with a board on the table)
+const LAUNCH = new Set();             // the games that are their own scene (no board on the table): none here now (the card games are the gallery's)
 const ease = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
 
 function glowTexture() {   // (a soft round dot)
@@ -52,17 +55,50 @@ function glowTexture() {   // (a soft round dot)
   g.fillStyle = r; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 }
-function wordSprite(text) {   // ("Checkers" in glowing gold)
+function namePlate(text) {   // (the game's name in gold on a black lacquer plate with a fine gold edge)
   const c = document.createElement('canvas'); c.width = 1024; c.height = 256;
   const g = c.getContext('2d');
-  g.font = 'italic 128px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.shadowColor = 'rgba(255,190,90,0.95)'; g.shadowBlur = 40; g.fillStyle = '#ffe3a0';
-  g.fillText(text, 512, 132); g.shadowBlur = 14; g.fillText(text, 512, 132);
-  g.shadowBlur = 0; g.fillStyle = '#fff6dc'; g.fillText(text, 512, 132);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, opacity: 0 }));
-  s.scale.set(0.24, 0.06, 1);
-  return s;
+  const R = 60, x0 = 40, y0 = 40, w = 944, h = 176;
+  const plate = () => { g.beginPath(); g.moveTo(x0 + R, y0); g.arcTo(x0 + w, y0, x0 + w, y0 + h, R); g.arcTo(x0 + w, y0 + h, x0, y0 + h, R); g.arcTo(x0, y0 + h, x0, y0, R); g.arcTo(x0, y0, x0 + w, y0, R); g.closePath(); };
+  g.shadowColor = 'rgba(255,180,80,0.55)'; g.shadowBlur = 30; plate();
+  const fill = g.createLinearGradient(0, y0, 0, y0 + h); fill.addColorStop(0, '#1c1610'); fill.addColorStop(1, '#070504');
+  g.fillStyle = fill; g.fill(); g.shadowBlur = 0;
+  const edge = g.createLinearGradient(0, y0, 0, y0 + h); edge.addColorStop(0, '#ffe7a8'); edge.addColorStop(0.5, '#c8902e'); edge.addColorStop(1, '#ffd27a');
+  g.lineWidth = 9; g.strokeStyle = edge; plate(); g.stroke();
+  g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,214,140,0.55)'; g.beginPath(); g.roundRect(x0 + 18, y0 + 18, w - 36, h - 36, R - 18); g.stroke();
+  g.font = 'italic 112px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(255,190,90,0.9)'; g.shadowBlur = 26;
+  const txt = g.createLinearGradient(0, 70, 0, 190); txt.addColorStop(0, '#fff4d0'); txt.addColorStop(0.6, '#ffcf6e'); txt.addColorStop(1, '#d9962c');
+  g.fillStyle = txt; g.fillText(text, 512, 134); g.shadowBlur = 0; g.fillText(text, 512, 134);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.05), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, opacity: 0 }));
+  return m;
+}
+// the window inside each ring: deep night, stars drifting and swirling (faster when pointed at), gold light round its edge
+function windowMat() {
+  return new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 }, hot: { value: 0 }, fade: { value: 0 }, seed: { value: Math.random() * 50 } },
+    transparent: true, depthWrite: false, toneMapped: false,
+    vertexShader: 'varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float time, hot, fade, seed; varying vec2 vU;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        float r = length(vU), a = atan(vU.y, vU.x);
+        vec3 col = mix(vec3(0.02, 0.015, 0.04), vec3(0.08, 0.04, 0.12), smoothstep(1.0, 0.0, r));
+        for (int L = 0; L < 3; L++) {   // (three layers of stars turning at their own speeds)
+          float fl = float(L), sp = (0.05 + fl * 0.04) * (1.0 + hot * 3.0);
+          float ang = a + time * sp + fl * 1.7 + seed;
+          vec2 p = vec2(cos(ang), sin(ang)) * r * (14.0 + fl * 9.0);
+          vec2 id = floor(p), f = fract(p) - 0.5;
+          float s = step(0.86, h(id + fl * 13.0 + seed)) * smoothstep(0.25, 0.0, length(f - (vec2(h(id + 3.1), h(id + 7.7)) - 0.5) * 0.5));
+          float tw = 0.5 + 0.5 * sin(time * (2.0 + h(id) * 4.0) + h(id + 1.0) * 40.0);
+          col += vec3(1.0, 0.88, 0.65) * s * tw * (0.6 + 0.4 * hot);
+        }
+        col += vec3(1.0, 0.65, 0.25) * pow(smoothstep(0.55, 1.0, r), 2.0) * (0.35 + 0.9 * hot);   // (gold light round its edge)
+        float a0 = smoothstep(1.0, 0.97, r) * fade;
+        gl_FragColor = vec4(col, a0);
+      }`
+  });
 }
 
 export function makeSummon({ top = 0.85, glowLayer = 1, onChoose = () => {}, onBoard = () => {}, onLaunch = () => {}, renderer = null } = {}) {
@@ -106,40 +142,51 @@ export function makeSummon({ top = 0.85, glowLayer = 1, onChoose = () => {}, onB
   column.visible = false;
   group.add(column);
 
-  // ---------- the two games floating over the circle, each with its name ----------
+  // ---------- the three games floating over the circle: a gold ring round a window of stars, the game's piece, its name ----------
   const cluster = new THREE.Group();
   cluster.visible = false;
   group.add(cluster);
   const env0 = renderer ? softEnv(renderer) : null;
-  function choice(game, x, name, pieces) {   // (one game: its two pieces circling slowly side by side, its name above)
+  const ringGold = new THREE.MeshPhysicalMaterial({ color: 0xe9ad4c, metalness: 1, roughness: 0.3, envMapIntensity: 1.3, emissive: new THREE.Color(0.25, 0.15, 0.05) });
+  if (env0) ringGold.envMap = env0;
+  function choice(game, x, name, piece) {
     const g = new THREE.Group(); g.position.x = x; cluster.add(g);
-    const holders = pieces.map((p, i) => { const h = new THREE.Group(); h.add(p.group); g.add(h); return { h, p, i }; });
-    const w = wordSprite(name); g.add(w);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), new THREE.MeshBasicMaterial({ visible: false }));   // (an easy target to click)
-    g.add(ball);
+    const body = new THREE.Group(); g.add(body);   // (what grows and comes forward when pointed at)
+    const gold = ringGold.clone();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.0065, 16, 96), gold); body.add(ring);
+    const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0042, 10, 8), gold, 24);   // (gold beads round the ring)
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; beads.setMatrixAt(i, new THREE.Matrix4().makeTranslation(Math.cos(a) * 0.097, Math.sin(a) * 0.097, 0)); }
+    body.add(beads);
+    const win = new THREE.Mesh(new THREE.CircleGeometry(0.082, 64), windowMat()); win.position.z = -0.004; body.add(win);
+    const holder = new THREE.Group(); holder.position.z = 0.025; holder.add(piece.group); body.add(holder);
+    const plate = namePlate(name); plate.position.set(0, -0.128, 0.004); body.add(plate);
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = -0.02; g.add(hit);
     g.traverse(o => { o.userData.summonPick = game; });
-    return { g, holders, word: w };
+    return { game, g, body, holder, gold, win, word: plate, piece, hot: 0 };
   }
-  const checkersChoice = choice('checkers', -CHOICE_X, 'Checkers', ['crimson', 'violet'].map(gem => {
-    const c = makeChecker(THREE, { glowLayer }, { size: 0.085, stone: 'onyx', gem, light: false });
-    return { group: c.group, update: t => c.update(t), heat: k => c.setHeat(k) };
-  }));
-  const othelloChoice = choice('othello', 0, 'Othello', [true, false].map(white => {
-    const d = makeOthelloDisc({ cell: 0.1, white });
+  const checkersChoice = choice('checkers', -CHOICE_X, 'Checkers', (() => {
+    const c = makeChecker(THREE, { glowLayer }, { size: 0.12, stone: 'onyx', gem: 'crimson', light: false });
+    const holder = new THREE.Group(); holder.add(c.group); holder.rotation.x = 1.0;   // (tipped toward you, its jewel showing)
+    return { group: holder, update: t => c.update(t), heat: k => c.setHeat(k) };
+  })());
+  const othelloChoice = choice('othello', 0, 'Othello', (() => {
+    const d = makeOthelloDisc({ cell: 0.1, white: true });
     if (env0) for (const m of d.materials) m.envMap = env0;
-    const holder = new THREE.Group(); holder.add(d.group); d.group.position.y = -0.008;   // (turning about its middle)
+    const holder = new THREE.Group(); const tip = new THREE.Group(); tip.rotation.x = 1.0; tip.add(d.group); d.group.position.y = -0.008; holder.add(tip);
     return { group: holder, update: t => d.update(t), heat: () => {} };
-  }));
-  const solitaireChoice = choice('solitaire', CHOICE_X, 'Solitaire', [true, false].map(up => {
-    const c = makeCard(up ? 'AS' : 'KH');
-    c.setUp(up, true);
-    c.group.scale.setScalar(0.085);
-    const holder = new THREE.Group(); holder.add(c.group); holder.rotation.x = 0;
-    return { group: holder, update: t => tickCards(t), heat: () => {} };
-  }));
-  const choices = [checkersChoice, othelloChoice, solitaireChoice];
+  })());
+  const chessChoice = choice('chess', CHOICE_X, 'Chess', (() => {
+    const k = makePiece('king', 'white', 0.07);
+    const holder = new THREE.Group(); holder.add(k.group); k.group.position.y = -0.055;
+    alive(holder, k.materials);
+    return { group: holder, update: () => {}, heat: () => {} };
+  })());
+  const choices = [checkersChoice, othelloChoice, chessChoice];
+  const byGame = { checkers: checkersChoice, othello: othelloChoice, chess: chessChoice };
   const words = choices.map(c => c.word);
-  const floaters = choices.flatMap(c => c.holders.map(h => h.p));
+  const floaters = choices.map(c => c.piece);
+  let hovered = null;
+  function hover(g) { hovered = state === 'menu' && byGame[g] ? g : null; }
 
   // ---------- the board, its silhouette, the motes, and the pieces on it ----------
   const board = new THREE.Group();
@@ -158,8 +205,17 @@ export function makeSummon({ top = 0.85, glowLayer = 1, onChoose = () => {}, onB
   othello.group.traverse(o => { o.userData.boardPick = true; });
   const othelloLate = [];
   othello.group.traverse(o => { if (o.material && !o.material.isMeshStandardMaterial) othelloLate.push(o); });
+  // the chess board (the galaxy crystal board): forms the same way as Othello's
+  const chessBoard = makeChessBoard({ size: BOARD });
+  chessBoard.group.visible = false;
+  board.add(chessBoard.group);
+  chessBoard.group.traverse(o => { o.userData.boardPick = true; });
+  const chessLate = [];
+  chessBoard.group.traverse(o => { if (o.material && !o.material.isMeshStandardMaterial) chessLate.push(o); });
+  const late = () => (game === 'othello' ? othelloLate : game === 'chess' ? chessLate : []);
+  const allLate = [...othelloLate, ...chessLate];
   let game = 'checkers', picked = 'checkers';
-  const showGame = g => { game = g; built.group.visible = g === 'checkers'; othello.group.visible = g === 'othello'; };
+  const showGame = g => { game = g; built.group.visible = g === 'checkers'; othello.group.visible = g === 'othello'; chessBoard.group.visible = g === 'chess'; };
   // its forming: everything past the forming edge (a circle growing from the middle) isn't there yet; a band of gold
   // glitter burns at the edge itself
   const REVEAL_MAX = BOARD * 0.76;   // (past the corners)
@@ -191,7 +247,7 @@ export function makeSummon({ top = 0.85, glowLayer = 1, onChoose = () => {}, onB
     m.needsUpdate = true;
   }
   const MID = { value: new THREE.Vector2(0, 0) };   // (the board's middle in the room: kept up to date each frame)
-  othello.group.traverse(o => {   // (the Othello board's own looks kept, the forming added on)
+  for (const bd of [othello, chessBoard]) bd.group.traverse(o => {   // (the crystal boards' own looks kept, the forming added on)
     const m = o.material;
     if (!m || !m.isMeshStandardMaterial || m.userData.reveal) return;
     m.userData.reveal = true;
@@ -307,9 +363,10 @@ export function makeSummon({ top = 0.85, glowLayer = 1, onChoose = () => {}, onB
   function choose(g) {
     if (state !== 'menu') return;
     if (LAUNCH.has(g)) { launched = g; state = 'busy'; go('launch'); onLaunch(g); return; }   // (its own scene: no board here)
-    picked = g === 'othello' ? 'othello' : 'checkers'; showGame(picked); state = 'busy'; go('build'); onChoose(game);
+    if (!byGame[g]) return;
+    picked = g; hovered = null; showGame(picked); state = 'busy'; go('build'); onChoose(game);
   }
-  function buildNow(g) { if (state === 'idle' || state === 'menu') { picked = g === 'othello' ? 'othello' : 'checkers'; showGame(picked); cluster.visible = state === 'menu'; state = 'busy'; go('build'); } }   // (someone else summoned it)
+  function buildNow(g) { if ((state === 'idle' || state === 'menu') && byGame[g]) { picked = g; showGame(picked); cluster.visible = state === 'menu'; state = 'busy'; go('build'); } }   // (someone else summoned it)
   function dismiss() { if (state === 'board') { state = 'busy'; go('unbuild'); } }
   function back() {
     if (state === 'menu') { state = 'busy'; go('sink'); }
@@ -329,15 +386,19 @@ export function makeSummon({ top = 0.85, glowLayer = 1, onChoose = () => {}, onB
     const litWant = board.visible && game === 'checkers' ? 1 : 0;   // (the checkerboard's lights ease up as it forms, and away as it goes)
     lit += Math.sign(litWant - lit) * Math.min(Math.abs(litWant - lit), dt / 1.2);
     key.intensity = 2.6 * lit; edgeLight.intensity = 0.9 * lit;
-    // the floating cluster turns slowly, each piece bobbing and tipping on its own
-    if (cluster.visible) choices.forEach((ch, ci) => {   // (each game's two pieces circling each other slowly, tipping and turning)
-      ch.holders.forEach(({ h, p, i }) => {
-        const a = i * Math.PI + t * 0.5 + ci;
-        h.position.set(Math.cos(a) * 0.05, 0.015 * Math.sin(t * 1.3 + i * 2.1 + ci), Math.sin(a) * 0.05);
-        h.rotation.set(0.5 + 0.2 * Math.sin(t * 0.7 + i + ci), t * 0.6 + i * 2, 0.25 * Math.cos(t * 0.5 + i * 1.7));
-        p.update(t);
-      });
-      ch.word.position.set(0, 0.12 + 0.008 * Math.sin(t * 1.1 + ci), 0);
+    // the games: each piece turning slowly in its ring; the one pointed at comes forward, grows and burns brighter
+    if (cluster.visible) choices.forEach((ch, ci) => {
+      const want = hovered === ch.game ? 1 : 0;
+      ch.hot += (want - ch.hot) * Math.min(1, dt * 8);
+      const dim = hovered && hovered !== ch.game ? 1 : 0;
+      ch.body.position.set(0, 0.006 * Math.sin(t * 1.1 + ci * 2.1), ch.hot * 0.05);
+      ch.body.scale.setScalar(1 + ch.hot * 0.16);
+      ch.holder.rotation.y = t * (0.5 + ch.hot * 0.6) + ci * 2;
+      ch.piece.update(t);
+      ch.gold.emissive.setRGB(0.25 + ch.hot * 0.9, 0.15 + ch.hot * 0.55, 0.05 + ch.hot * 0.15);
+      const w = ch.win.material.uniforms;
+      w.time.value = t; w.hot.value = ch.hot; w.fade.value = ch.word.material.opacity * (1 - dim * 0.35);
+      ch.word.material.color.setScalar(0.75 + ch.hot * 0.6 - dim * 0.2);
     });
     const u = shimmer.material.uniforms;
     u.flare.value *= Math.exp(-dt * 1.6);
@@ -362,28 +423,28 @@ export function makeSummon({ top = 0.85, glowLayer = 1, onChoose = () => {}, onB
       u.sweep.value = pt / 1.0; if (pt < 0.05) u.flare.value = 1.4;
       const k0 = 1 - ease(pt / 0.35);
       cluster.scale.setScalar(Math.max(0.001, 1 + (1 - k0) * 0.5)); for (const w of words) w.material.opacity = k0;
-      for (const ch of choices) ch.g.visible = ch === (picked === 'othello' ? othelloChoice : checkersChoice);   // (the one chosen bursts)
+      for (const ch of choices) ch.g.visible = ch === byGame[picked];   // (the one chosen bursts)
       floaters.forEach(f => f.heat(1 - k0));
       if (pt > 0.35) cluster.visible = false;
       column.material.uniforms.k.value = 1 - ease((pt - 1.4) / 0.8);
       motes.visible = pt > 0.15 && pt < 3.6;
       MU.opacity.value = ease((pt - 0.15) / 0.3) * (1 - ease((pt - 2.6) / 0.9));
       placeMotes((pt - 0.15) / 1.9, false);
-      if (pt > 0.9 && !board.visible) { board.visible = true; setReveal(0); for (const o of othelloLate) o.visible = false; othello.restore(); }
+      if (pt > 0.9 && !board.visible) { board.visible = true; setReveal(0); for (const o of allLate) o.visible = false; othello.restore(); }
       if (board.visible) setReveal(REVEAL_MAX * ease((pt - 0.9) / 2.0));
       rim.visible = pt > 2.7 && game === 'checkers';
-      for (const o of othelloLate) o.visible = pt > 2.9;
+      for (const o of late()) o.visible = pt > 2.9;
       if (pt > 4.0) {
         floaters.forEach(f => f.heat(0)); cluster.scale.setScalar(1); for (const ch of choices) ch.g.visible = true;
         column.visible = false; motes.visible = false; setReveal(REVEAL_MAX); rim.visible = game === 'checkers';
-        for (const o of othelloLate) o.visible = true;
+        for (const o of late()) o.visible = true;
         phase = null; state = 'board'; u.sweep.value = -1; onBoard(true);
       }
     } else if (phase === 'launch') {   // a game of its own: its pieces burst into sparks, the light sinks away
       u.sweep.value = pt / 0.9; if (pt < 0.05) u.flare.value = 1.4;
       const k0 = 1 - ease(pt / 0.45);
       cluster.scale.setScalar(Math.max(0.001, 1 + (1 - k0) * 0.5)); for (const w of words) w.material.opacity = k0;
-      for (const ch of choices) ch.g.visible = ch === { checkers: checkersChoice, othello: othelloChoice, solitaire: solitaireChoice }[launched];
+      for (const ch of choices) ch.g.visible = ch === byGame[launched];
       floaters.forEach(f => f.heat(1 - k0));
       if (pt > 0.45) cluster.visible = false;
       column.material.uniforms.k.value = 1 - ease((pt - 0.3) / 0.8);
@@ -394,7 +455,7 @@ export function makeSummon({ top = 0.85, glowLayer = 1, onChoose = () => {}, onB
     } else if (phase === 'unbuild') {   // the board dissolves from its corners inward into gold dust, which pours back into the portal
       if (pt < 0.05) u.flare.value = 1.0;
       if (pt < 0.05) onBoard(false);
-      rim.visible = false; for (const o of othelloLate) o.visible = false;
+      rim.visible = false; for (const o of allLate) o.visible = false;
       setReveal(REVEAL_MAX * (1 - ease(pt / 1.4))); if (pt > 1.4) board.visible = false;
       column.visible = true; column.material.uniforms.k.value = ease((pt - 0.5) / 0.4) * (1 - ease((pt - 2.4) / 0.6));
       motes.visible = pt > 0.05 && pt < 3.0;
@@ -404,8 +465,8 @@ export function makeSummon({ top = 0.85, glowLayer = 1, onChoose = () => {}, onB
     }
   }
 
-  const cellOf = g => (g === 'othello' ? othello.CELL : SQ), topOf = g => (g === 'othello' ? othello.TOP : SQUARES_TOP);
-  return { group, update, circleClicked, choose, back, buildNow, dismiss, cellOf, topOf, board: othello,
+  const cellOf = g => (g === 'othello' ? othello.CELL : g === 'chess' ? chessBoard.CELL : SQ), topOf = g => (g === 'othello' ? othello.TOP : g === 'chess' ? chessBoard.TOP : SQUARES_TOP);
+  return { group, update, circleClicked, choose, back, buildNow, dismiss, hover, cellOf, topOf, board: othello,
     get game() { return game; }, get CELL() { return cellOf(game); }, get TOP() { return topOf(game); }, get state() { return state; } };
 }
 
@@ -422,7 +483,7 @@ export function build() {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
     t += dt;
     const cycle = t % 13;
-    if (cycle < 1 && step !== 0 && s.state === 'idle') { step = 0; s.buildNow(Math.floor(t / 13) % 2 ? 'othello' : 'checkers'); }
+    if (cycle < 1 && step !== 0 && s.state === 'idle') { step = 0; s.buildNow(GAMES[Math.floor(t / 13) % 3]); }
     if (cycle > 8.5 && step !== 1 && s.state === 'board') { step = 1; s.dismiss(); }
     s.update(dt);
   };

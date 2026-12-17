@@ -7,7 +7,8 @@
 // sparkle in and watch. When you leave a game you sparkle back, standing in the room beside the table.
 // The database: tables/sessions/<id> = { game, owner, name, t, state } (the game writes its own state; the session
 // goes when its owner leaves or drops off).
-//   makeSessions({ scene, db, myId, stands, glowStand, poolSpot })   stands: the four stand orbs [{ x, y, z }];
+//   makeSessions({ scene, db, myId, room, stands, glowStand, poolSpot })   room: which room's games these are ('olympus' or
+//     'gallery': each room only shows its own; a session with no room is Olympus's); stands: the four stand orbs [{ x, y, z }];
 //     glowStand(i, on): make stand orb i glow up; poolSpot(): a random spot floating over the pool
 //     gives back {
 //       create(game, name)   a new session of yours: its id (it's removed if you drop off)
@@ -32,7 +33,7 @@ function dotTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-export function makeSessions({ scene, db, myId, stands = [], glowStand = () => {}, poolSpot = () => ({ x: 0, y: 1.5, z: 6 }) }) {
+export function makeSessions({ scene, db, myId, room = 'olympus', stands = [], glowStand = () => {}, poolSpot = () => ({ x: 0, y: 1.5, z: 6 }) }) {
   const dot = dotTexture();
   const group = new THREE.Group();
   scene.add(group);
@@ -65,7 +66,7 @@ export function makeSessions({ scene, db, myId, stands = [], glowStand = () => {
   }
   onValue(ref(db, 'tables/sessions'), s => {
     const all = s.val() || {};
-    for (const id of Object.keys(sessions)) if (!all[id]) {
+    for (const id of Object.keys(sessions)) if (!all[id] || (all[id].room || 'olympus') !== room) {
       const v = sessions[id];
       burst(...worldOf(v.orb));
       group.remove(v.orb);
@@ -74,7 +75,7 @@ export function makeSessions({ scene, db, myId, stands = [], glowStand = () => {
     }
     // (oldest games first, so everyone puts the same game on the same stand)
     for (const [id, v] of Object.entries(all).sort((a, b) => ((a[1] && a[1].t) || 0) - ((b[1] && b[1].t) || 0))) {
-      if (!v || !v.game) continue;
+      if (!v || !v.game || (v.room || 'olympus') !== room) continue;
       if (!sessions[id]) {
         const i = stands.findIndex((_, k) => !standUsed[k]);
         if (i >= 0) { standUsed[i] = true; glowStand(i, true); sessions[id] = { stand: i, orb: standTarget(i, id) }; }
@@ -89,7 +90,7 @@ export function makeSessions({ scene, db, myId, stands = [], glowStand = () => {
   function create(game, name) {
     const r = push(ref(db, 'tables/sessions'));
     onDisconnect(r).remove();
-    set(r, { game, owner: myId, name, t: Date.now() }).catch(e => console.warn('Session', e));
+    set(r, { game, owner: myId, name, room, t: Date.now() }).catch(e => console.warn('Session', e));
     return r.key;
   }
   function end(id) { remove(ref(db, 'tables/sessions/' + id)).catch(() => {}); }

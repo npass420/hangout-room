@@ -3,7 +3,7 @@
 // the clouds (temple.js: the hall, the pool, the petals, the sky). You come in on the marble path from the back wall;
 // it leads to the raised platform in the middle, where the white marble table and its four thrones stand under the
 // round opening in the ceiling and the gold ring. Everywhere else is a shallow pool you can wade into.
-// Come in, hang out, sit at the table: click the circle and the games rise out of it (Checkers, Othello; each a
+// Come in, hang out, sit at the table: click the circle and the games rise out of it (Checkers, Othello, Chess; each a
 // whole game of its own in games/). Pick one and its board forms on the table; Start locks your view onto the board
 // (the room steps away while you play), Leave game brings it back. Once nobody's been sitting for a moment, the games
 // reset and the board goes away. The gold pole with the black and gold orb, on the path by the middle arch, flashes you
@@ -28,6 +28,7 @@ import { buildTemple } from './temple.js';
 import { makeSummon } from './summon.js';
 import { startCheckers } from '../../games/checkers/checkers.js';
 import { startOthello } from '../../games/othello/othello.js';
+import { startChess } from '../../games/chess/chess.js';
 import { startSolitaire } from '../../games/solitaire/solitaire.js';
 import { makeSessions } from './sessions.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -130,22 +131,24 @@ const gameHooks = {
   onStart: () => {} };
 const checkersGame = startCheckers({ center: { x: 0, z: 0 }, top: summon.topOf('checkers'), cell: summon.cellOf('checkers'), parent: summon.group, ...gameHooks });
 const othelloGame = startOthello({ center: { x: 0, z: 0 }, top: summon.topOf('othello'), cell: summon.cellOf('othello'), parent: summon.group, board: summon.board, ...gameHooks });
-const curGame = () => (summon.game === 'othello' ? othelloGame : checkersGame);
+const chessGame = startChess({ center: { x: 0, z: 0 }, top: summon.topOf('chess'), cell: summon.cellOf('chess'), parent: summon.group, ...gameHooks });
+const BOARD_GAMES = { checkers: checkersGame, othello: othelloGame, chess: chessGame };
+const curGame = () => BOARD_GAMES[summon.game] || checkersGame;
 const game = {
-  show(on) { const c = curGame(); for (const g of [checkersGame, othelloGame]) if (g !== c || !on) g.show(false); if (on) c.show(true); },
-  refresh() { checkersGame.refresh(); othelloGame.refresh(); },
+  show(on) { const c = curGame(); for (const g of Object.values(BOARD_GAMES)) if (g !== c || !on) g.show(false); if (on) c.show(true); },
+  refresh() { for (const g of Object.values(BOARD_GAMES)) g.refresh(); },
   deselect: () => curGame().deselect(),
   busy: () => curGame().busy(),
   shown: () => curGame().shown(),
   tap: p => curGame().tap(p),
   canTap: p => curGame().canTap(p),
   leave: () => curGame().leave(),
-  update: t => { checkersGame.update(t); othelloGame.update(t); }
+  update: t => { for (const g of Object.values(BOARD_GAMES)) g.update(t); }
 };
 function listenBoard() {   // (the board is shared: out for everyone, or away for everyone; 1 was checkers)
   onValue(ref(db, 'tables/board'), s => {
     const v = s.val(), g = v === 1 ? 'checkers' : v;
-    if (g === 'checkers' || g === 'othello') { if (summon.state === 'idle' || summon.state === 'menu') summon.buildNow(g); }
+    if (BOARD_GAMES[g]) { if (summon.state === 'idle' || summon.state === 'menu') summon.buildNow(g); }
     else if (summon.state === 'board' && !game.busy()) summon.dismiss();
   });
 }
@@ -178,12 +181,12 @@ function setRoom(on) {
   } else { for (const o of roomOff) o.visible = true; roomOff = []; }
 }
 function clearTable() {
-  Promise.all([checkersGame.reset(), othelloGame.reset()])
+  Promise.all(Object.values(BOARD_GAMES).map(g => g.reset()))
     .then(() => set(ref(db, 'tables/board'), 0)).catch(() => {});
 }
 get(ref(db, DB + '/presence')).then(ps => {
   if (Object.keys(ps.val() || {}).length) return;
-  return Promise.all([set(ref(db, 'tables/board'), 0), checkersGame.reset(), othelloGame.reset()]);
+  return Promise.all([set(ref(db, 'tables/board'), 0), ...Object.values(BOARD_GAMES).map(g => g.reset())]);
 }).catch(() => {}).then(() => listenBoard());
 setTimeout(() => {   // (the games' boards and pieces, ready before they're needed)
   const was = [];
@@ -647,7 +650,7 @@ function settle(dt) {
 }
 
 // ---------- Sitting in a throne: the view glides down into the seat, facing the table ----------
-const CHAIR_EYE = 1.14;                       // your eye height sitting in a throne
+const CHAIR_EYE = 1.32;                       // your eye height sitting in a throne (raised Dec 13: higher over the boards)
 let chair = null;                             // which throne you're in (or null)
 function throneTaken(k) { return Object.entries(S.presence).some(([id, p]) => id !== myId && p.ch === k); }
 function sitThrone(k) {
@@ -767,6 +770,7 @@ canvas.addEventListener('wheel', e => {
   if (S.atSketch || inGame) return;
   e.preventDefault();
   if (gameCam && gameCam.view === 'free') { if (!gameCam.lock) gameCam.od = Math.max(0.45, Math.min(4, gameCam.od * Math.exp(e.deltaY * 0.001))); return; }
+  if (gameCam) { gameCam.zoom = Math.max(0.6, Math.min(2.2, gameCam.zoom * Math.exp(e.deltaY * 0.001))); return; }   // (the angled and top views: nearer or further back)
   setFov(camera.fov + e.deltaY * 0.03);
 }, { passive: false });
 
@@ -805,6 +809,7 @@ function pickUnder(e) {   // the first real thing under the pointer (not the neo
   const u = hit.object.userData;
   // anything on the summoned board (the board, its pieces, their glows): the board, at the point straight under the
   // pointer on the squares' level (so a click on a tall piece or a king's orb counts for the square it stands on)
+  if (u.chessPiece) return { board: u.chessPiece.getWorldPosition(new THREE.Vector3()) };   // (a chess piece: its own square, however tall it is)
   if (u.boardPick || (game.shown() && underSummon(hit.object))) {
     const y = TABLE_TOP + summon.TOP, p = new THREE.Vector3();
     return { board: raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p) || hit.point };
@@ -859,6 +864,7 @@ window.addEventListener('pointermove', e => {
   if (!down && e.target === canvas && !PHONE) {   // show where a click would take you
     const p = S.atSketch || anim ? null : pickUnder(e);
     homeHover = !!(p && p.poolSwap);
+    summon.hover(p && p.summon || null);   // (the game pointed at comes forward and lights up)
     canvas.style.cursor = p && (p.session || p.summon || p.circle || (p.board && game.canTap(p.board)) || p.throne != null || p.lightSwitch || p.poolSwap) ? 'pointer' : 'default';   // (the floor's only clickable on phones)
   }
 });
@@ -953,7 +959,7 @@ function gameView(side, watching) {
     fitBoard();
     anim = null;   // (any camera glide in progress gives way to the game view)
     me.tx = me.tz = null; marker.visible = false; seat.sitting = seat.settling = false;
-    gameCam = { side, watching: !!watching, view: 'angled', lock: false, oy: 0, op: 0.9, od: 1.6 };
+    gameCam = { side, watching: !!watching, view: 'angled', lock: false, oy: 0, op: 0.9, od: 1.6, zoom: summon.game === 'chess' ? 1.15 : 1 };
     vignette.style.opacity = '1';
     leaveBtn.textContent = watching ? '⤺ Stop watching' : '⤺ Leave game';
     setFov(GAME_FOV);
@@ -966,7 +972,7 @@ function gameView(side, watching) {
     camera.up.set(0, 1, 0);
     const t = THRONES[chair != null ? chair : 1];
     me.x = t.x - Math.sin(t.a) * 0.06; me.z = t.z - Math.cos(t.a) * 0.06;   // (back in your throne)
-    yaw = Math.atan2(t.x, t.z); pitch = -0.3; seat.y = 1.14;
+    yaw = Math.atan2(t.x, t.z); pitch = -0.3; seat.y = CHAIR_EYE;
     moveCamera(new THREE.Vector3(me.x, seat.y, me.z), viewQuat(yaw, pitch), null);
   }
 }
@@ -983,7 +989,7 @@ const camGoal = new THREE.PerspectiveCamera();   // (a camera, so lookAt points 
 const boardCorners = [];
 function fitBoard() {   // (the game's board: its middle and corners, for whichever game is out)
   BOARD_MID.y = TABLE_TOP + summon.TOP;
-  const half = summon.CELL * 4 * (summon.game === 'othello' ? 1.2 : 1.12);
+  const half = summon.CELL * 4 * (summon.game === 'checkers' ? 1.12 : 1.2);
   boardCorners.length = 0;
   for (const y of [0, 0.07]) for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) boardCorners.push(new THREE.Vector3(cx * half, y, cz * half).add(BOARD_MID));
 }
@@ -1003,13 +1009,14 @@ function fitDistance(dir, up) {
   return hi;
 }
 const ANGLED = 0.87;   // (the angled view's height: about 50 degrees up, from your side)
+const CHESS_ANGLED = 0.62;   // (chess's tall pieces: a lower view from behind your own pieces, about 35 degrees up, a little further back)
 const UP = new THREE.Vector3(0, 1, 0), camDir = new THREE.Vector3(), camUp = new THREE.Vector3();
 function steerGameCam(dt) {
   const s = gameCam.side === 2 ? -1 : 1;
   if (gameCam.view === 'top') { camDir.set(s * 0.0001, 1, 0).normalize(); camUp.set(-s, 0, 0); }
   else if (gameCam.view === 'free') { camDir.set(Math.cos(gameCam.op) * Math.sin(gameCam.oy), Math.sin(gameCam.op), Math.cos(gameCam.op) * Math.cos(gameCam.oy)); camUp.copy(UP); }
-  else { camDir.set(s * Math.cos(ANGLED), Math.sin(ANGLED), 0); camUp.copy(UP); }
-  const d = gameCam.view === 'free' ? gameCam.od : fitDistance(camDir, camUp);
+  else { const ang = summon.game === 'chess' ? CHESS_ANGLED : ANGLED; camDir.set(s * Math.cos(ang), Math.sin(ang), 0); camUp.copy(UP); }
+  const d = gameCam.view === 'free' ? gameCam.od : fitDistance(camDir, camUp) * gameCam.zoom;
   camGoal.position.copy(BOARD_MID).addScaledVector(camDir, d);
   camGoal.up.copy(camUp); camGoal.lookAt(BOARD_MID);
   const k = 1 - Math.exp(-dt * 3.5);

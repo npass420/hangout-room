@@ -305,7 +305,7 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 let downAt = null;
 function shown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
 function canOpen() {
-  return !!S.myName && !isOpen && !S.atSketch;
+  return !!S.myName && !isOpen && !S.atSketch && !S.inGame;   // (away in a card game: the room behind it can't be clicked)
 }
 canvas.addEventListener('pointerdown', e => { downAt = e.button !== 0 ? null : { x: e.clientX, y: e.clientY, id: e.pointerId }; });   // (right-click opens nothing)
 window.addEventListener('pointerup', e => {

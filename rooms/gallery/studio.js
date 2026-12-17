@@ -5,7 +5,11 @@
 // overhead. Behind you, the portal wall (wall.js): the colored ring portals hung in two rows, the editors (Blocks,
 // Maker, Scene) on top and the games places (Pool, Olympus) under them, each lit by its little picture lamp and named
 // in gold on the wall under it.
-// VERSION 16 (Haven: the portal wall)
+// In the middle of the room stands the card table (cardtable.js) with its four chairs (cardchair.js): click a chair (or
+// the table) to sit, and the card games rise over the table (cardpicker.js); click one and you sparkle away into it,
+// a game of its own (sessions.js), and sparkle back into your chair when you leave. Games being played float as gold
+// orbs over the table: click one to watch. Z (or Esc) stands you up.
+// VERSION 17 (Haven: the card table)
 // =====================================================================
 import * as THREE from 'three';
 import { ref, set, get, update, remove, push, onValue, onDisconnect,
@@ -21,6 +25,13 @@ import { PORTRAITS, SCALE, WALL_Z } from './wall.js';
 import { setupHud } from '../../shared/hud.js';
 import { lightPanel } from '../../ui/lightpanel.js';
 import { takeSwap } from '../../swap.js';
+import { makeCardTable } from './cardtable.js';
+import { makeCardChair } from './cardchair.js';
+import { makeCardPicker, CARD_GAMES } from './cardpicker.js';
+import { makeSessions } from '../olympus/sessions.js';
+import { startSolitaire } from '../../games/solitaire/solitaire.js';
+import { startPoker } from '../../games/poker/poker.js';
+import { startBlackjack } from '../../games/blackjack/blackjack.js';
 setupHud();   // (the corner buttons open and close the chat, the menu and who's here; the title fades: see hud.js)
 
 // ---------- Black and gold marble (marble.jpg, a Kindroid image) ----------
@@ -321,6 +332,10 @@ function refreshAvatars() {
     const a = avatars[id], to = spotOf(p);
     a.tx = to.x; a.tz = to.z;
     a.ty = 0;
+    const away = !!p.s;   // (away in a game: they vanish in sparkles, and come back the same way)
+    if (!fresh && away !== !!a.inGame) sessions.burst(a.g.position.x, a.g.position.y, a.g.position.z);
+    a.inGame = away; a.g.visible = !away;
+    if (Number.isInteger(p.cs) && CHAIRS[p.cs]) { const c = CHAIRS[p.cs]; a.tx = c.x; a.tz = c.z; a.ty = 0.24; }   // (in a card table chair: down on its cushion)
     if (fresh) a.g.position.set(a.tx, a.ty, a.tz);   // someone new just appears where they are
   }
 }
@@ -505,9 +520,12 @@ nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom();
 
 // ---------- Walking around: right-drag to look, W A S D / arrow keys to walk (phones: tap the floor to walk there) ----------
 const hint = document.getElementById('hint');
-const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk · tap the board to doodle · the portals behind you go to the rooms'
-                        : 'Right-drag to look · W A S D to walk · Z to sit · click the board to doodle · the portals on the wall behind you go to the rooms';
+const HINT_WALK = PHONE ? 'Drag to look · tap the floor to walk · tap the board to doodle · tap a chair at the card table to play cards · the portals behind you go to the rooms'
+                        : 'Right-drag to look · W A S D to walk · Z to sit · click the board to doodle · click a chair at the card table to play cards · the portals on the wall behind you go to the rooms';
 hint.textContent = HINT_WALK;
+let cardSeat = null;                          // the card table chair you're sitting in (0..3), or null
+let inGame = null;                            // { sid, play, watching } while you're away in a card game's own scene
+const TABLE_KEEP = 1.3;                       // how close to the middle you can walk (the card table and its chairs)
 const LIMIT = R2 - 0.5;                       // how close to the walls you can walk
 const me = { x: (Math.random() - 0.5) * 2.4, z: R2 - 1.2, tx: null, tz: null };   // you start a step out from the back wall (spread a little, so nobody stacks up)
 let yaw = 0, pitch = -0.05;                   // facing the doodle board
@@ -520,14 +538,18 @@ let yaw = 0, pitch = -0.05;                   // facing the doodle board
 let anim = null;                              // a camera move in progress (walking up to the board and back)
 const boardSaved = { x: 0, z: 0, yaw: 0, pitch: 0 };
 const boardSpot = { x: 0, z: 0 };            // where your snowman stands while you're at the board
-function clampSpot(x, z) {   // (inside the walls)
+function clampSpot(x, z) {   // (inside the walls, and not walking through the card table)
   x = Math.max(-LIMIT, Math.min(LIMIT, x)); z = Math.max(-LIMIT, Math.min(LIMIT, z));
+  const d = Math.hypot(x, z);
+  if (d < TABLE_KEEP) { if (d < 1e-4) { x = 0; z = TABLE_KEEP; } else { x *= TABLE_KEEP / d; z *= TABLE_KEEP / d; } }
   return [x, z];
 }
 function mySpot() {   // what everyone else sees: where you're standing (or walking to), and whether you're at the board
-  if (S.atSketch) return { x: +boardSpot.x.toFixed(2), z: +boardSpot.z.toFixed(2), b: true, ch: null };
+  const s = inGame ? inGame.sid : null;   // (away in a game: everyone sees you vanish)
+  if (S.atSketch) return { x: +boardSpot.x.toFixed(2), z: +boardSpot.z.toFixed(2), b: true, ch: null, cs: null, s };
+  if (cardSeat != null) return { x: +CHAIRS[cardSeat].x.toFixed(2), z: +CHAIRS[cardSeat].z.toFixed(2), b: null, ch: null, cs: cardSeat, s };
   const x = me.tx != null ? me.tx : me.x, z = me.tz != null ? me.tz : me.z;
-  return { x: +x.toFixed(2), z: +z.toFixed(2), b: null, ch: null };
+  return { x: +x.toFixed(2), z: +z.toFixed(2), b: null, ch: null, cs: null, s };
 }
 let sentAt = 0, sendTimer = 0;
 function sendSpot(now) {   // tell everyone where you're going (a few times a second at most)
@@ -538,7 +560,7 @@ function sendSpot(now) {   // tell everyone where you're going (a few times a se
   update(ref(db, 'room/presence/' + myId), mySpot()).catch(() => {});
 }
 function walkTo(x, z) {
-  if (seat.sitting) return;   // (sitting: stand up first, with Z)
+  if (seat.sitting || cardSeat != null) return;   // (sitting: stand up first, with Z)
   [me.tx, me.tz] = clampSpot(x, z);
   marker.position.set(me.tx, 0.012, me.tz);
   marker.visible = true; markerFade = 1;
@@ -614,16 +636,125 @@ function leaveSketch() {
 }
 hooks.sketchBack = leaveSketch;
 
+// ---------- The card table (Nate, Dec 14): the round red wood and ruby table in the middle of the room, four chairs ----------
+const cardTable = makeCardTable();
+scene.add(cardTable.group);
+const CHAIR_R = 0.98;                       // the chairs' distance from the middle
+const SEAT_EYE = 1.12;                      // your eyes, sitting at the table
+const CHAIRS = [0, 1, 2, 3].map(i => {
+  const a = i * Math.PI / 2, x = Math.sin(a) * CHAIR_R, z = Math.cos(a) * CHAIR_R;
+  const c = makeCardChair();
+  c.group.position.set(x, 0, z); c.group.rotation.y = a + Math.PI;   // (facing the table)
+  c.group.traverse(o => { o.userData.cardSeat = i; });
+  scene.add(c.group);
+  return { a, x, z };
+});
+const picker = makeCardPicker({ top: cardTable.HEIGHT });
+scene.add(picker.group);
+function seatTaken(i) { return Object.entries(S.presence || {}).some(([id, p]) => id !== myId && p && p.cs === i); }
+function nearestFreeSeat(x, z) {   // (clicking the table itself: the free chair nearest you)
+  let best = null, bd = 1e9;
+  CHAIRS.forEach((c, i) => { const d = Math.hypot(c.x - x, c.z - z); if (!seatTaken(i) && d < bd) { bd = d; best = i; } });
+  return best;
+}
+function seatView(i) {   // where your eyes are in chair i, and looking over the table
+  const c = CHAIRS[i];
+  return { pos: new THREE.Vector3(c.x * 1.1, SEAT_EYE, c.z * 1.1), yaw: Math.atan2(c.x, c.z), pitch: -0.26 };
+}
+function sitAtTable(i) {
+  if (i == null || cardSeat != null || anim || inGame) return;
+  if (seatTaken(i)) { showBanner('That seat is taken', 1.5); return; }
+  keys.clear(); me.tx = me.tz = null; marker.visible = false;
+  seat.sitting = seat.settling = false;
+  cardSeat = i;
+  const v = seatView(i);
+  moveCamera(v.pos, viewQuat(v.yaw, v.pitch), () => {
+    me.x = v.pos.x; me.z = v.pos.z; seat.y = SEAT_EYE; yaw = v.yaw; pitch = v.pitch;
+    picker.show(CHAIRS[i].a);
+  });
+  sendSpot(true);
+}
+function standFromTable() {
+  if (cardSeat == null || anim) return;
+  const c = CHAIRS[cardSeat];
+  cardSeat = null; picker.hide();
+  const d = Math.hypot(c.x, c.z), k = (TABLE_KEEP + 0.25) / d;
+  [me.x, me.z] = clampSpot(c.x * k, c.z * k);
+  moveCamera(new THREE.Vector3(me.x, EYE, me.z), viewQuat(yaw, pitch), () => { seat.y = EYE; });
+  sendSpot(true);
+}
+// ---------- Card games of their own (sessions.js): sparkle away into one, sparkle back into your chair; the games
+//            being played float as gold orbs over the table, click one to watch ----------
+const sessions = makeSessions({ scene, db, myId, room: 'gallery',
+  poolSpot: () => { const a = Math.random() * Math.PI * 2, r = 0.35 + Math.random() * 0.3; return { x: Math.cos(a) * r, y: 1.75 + Math.random() * 0.35, z: Math.sin(a) * r }; } });
+const GAMES = { solitaire: startSolitaire, poker: startPoker, blackjack: startBlackjack };
+const gameName = g => (CARD_GAMES.find(c => c[0] === g) || [g, g])[1];
+function launchGame(g) {
+  if (inGame || !S.myName || cardSeat == null) return;
+  if (!GAMES[g]) { showBanner(`🃏 ${gameName(g)} is on its way`, 2); return; }
+  const sid = sessions.create(g, S.myName);
+  enterGame(sid, g, false);
+}
+function watchSession(sid) {
+  const v = sessions.get(sid);
+  if (inGame || !v || !GAMES[v.game] || v.owner === myId) return;
+  enterGame(sid, v.game, true);
+  showBanner(`👁 Watching ${v.name}'s ${gameName(v.game)}`, 2);
+}
+function enterGame(sid, g, watching) {
+  sessions.burst(me.x, cardSeat != null ? 0.3 : 0, me.z);
+  try { sfx.ping(); } catch (e) {}
+  sessions.flash(() => {
+    anim = null; keys.clear(); me.tx = me.tz = null; marker.visible = false;
+    picker.hide();
+    let play;
+    try { play = GAMES[g]({ renderer, canvas, sid, watching, banner: showBanner, onLeave: () => exitGame() }); }
+    catch (e) {   // (the game couldn't start: say so, tidy up its session, stay in the room)
+      console.error('Game failed to start', e);
+      if (!watching) sessions.end(sid);
+      showBanner('⚠ The game couldn\'t start', 2.5);
+      if (cardSeat != null) picker.show(CHAIRS[cardSeat].a);
+      sendSpot(true);
+      return;
+    }
+    inGame = { sid, play, watching }; S.inGame = true;   // (gallery.js: no opening pictures from inside a game)
+    sendSpot(true);
+  });
+}
+function exitGame() {
+  if (!inGame) return;
+  sessions.flash(() => {
+    const { sid, play, watching } = inGame;
+    play.stop();
+    if (!watching) sessions.end(sid);
+    inGame = null; S.inGame = false;
+    camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+    if (cardSeat != null && !seatTaken(cardSeat)) {   // back in your chair, the games over the table again
+      const v = seatView(cardSeat);
+      me.x = v.pos.x; me.z = v.pos.z; seat.y = SEAT_EYE; yaw = v.yaw; pitch = v.pitch;
+      picker.show(CHAIRS[cardSeat].a);
+    } else {   // (watching from where you stood: back there)
+      cardSeat = null; seat.y = EYE;
+      [me.x, me.z] = clampSpot(me.x, me.z);
+    }
+    camera.position.set(me.x, seat.y, me.z); camera.rotation.set(pitch, yaw, 0);
+    sendSpot(true);
+    sessions.burst(me.x, cardSeat != null ? 0.3 : 0, me.z);
+  });
+}
+
 // ---------- Keys ----------
 const keys = new Set();
 function typing() { const a = document.activeElement; return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')); }
 window.addEventListener('keydown', e => {
-  if (typing() || !S.myName) return;
+  if (typing() || !S.myName || inGame) return;   // (in a card game of its own: the game has the keys)
   if (e.key === 'Escape') {
     if (S.atSketch) leaveSketch();
+    else if (cardSeat != null) standFromTable();
     return;
   }
   const k = e.key.toLowerCase();
+  if (k === 'z' && !e.repeat && cardSeat != null) { standFromTable(); return; }   // (at the card table: Z stands you up)
   if (k === 'z' && !e.repeat && !S.atSketch && !S.galleryOpen && !anim) { toggleSit(); return; }
   if (k === 'r' && !S.atSketch && !S.galleryOpen && !anim) { setFov(BASE_FOV); pitch = -0.05; return; }   // R: look straight ahead again, zoomed back out
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
@@ -634,7 +765,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
 function keyWalk(dt) {   // W/S or up/down walk, A/D step sideways, left/right turn
-  if (seat.sitting || seat.settling) { if (keys.has('arrowleft')) yaw += 1.8 * dt; if (keys.has('arrowright')) yaw -= 1.8 * dt; return; }   // (sitting: turn only)
+  if (seat.sitting || seat.settling || cardSeat != null) { if (keys.has('arrowleft')) yaw += 1.8 * dt; if (keys.has('arrowright')) yaw -= 1.8 * dt; return; }   // (sitting: turn only)
   if (!keys.size || S.atSketch || anim || S.galleryOpen || typing()) return;
   if (keys.has('arrowleft')) yaw += 1.8 * dt;
   if (keys.has('arrowright')) yaw -= 1.8 * dt;
@@ -653,7 +784,7 @@ function keyWalk(dt) {   // W/S or up/down walk, A/D step sideways, left/right t
 
 // Scroll to zoom
 canvas.addEventListener('wheel', e => {
-  if (S.atSketch) return;
+  if (S.atSketch || inGame) return;
   e.preventDefault();
   setFov(camera.fov + e.deltaY * 0.03);
 }, { passive: false });
@@ -680,6 +811,10 @@ function pickUnder(e) {   // the first real thing under the pointer (not the neo
   if (u.lightSwitch) return { lightSwitch: true };
   if (u.portal) return { portal: u.portal };
   if (u.gallery) return { gallery: true };   // the gallery opens its own viewer
+  if (u.cardGame) return { cardGame: u.cardGame };     // a card game over the table (only while you're sitting there)
+  if (u.session) return { session: u.session };        // a card game being played: watch it
+  if (u.cardSeat != null) return { cardSeat: u.cardSeat };
+  if (u.cardTable) return { cardTable: hit.point };
   if (u.floor) return { floor: hit.point };
   return null;
 }
@@ -688,7 +823,7 @@ const touchPts = new Map();
 let pinchDist = 0;
 function pinchSpread() { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }
 canvas.addEventListener('pointerdown', e => {
-  if (e.button === 1) return;   // (right-drag turns the view; a right-click alone closes what's open: hud.js)
+  if (e.button === 1 || inGame) return;   // (in a card game of its own: the game has the mouse)   // (right-drag turns the view; a right-click alone closes what's open: hud.js)
   if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
   touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2) { pinchDist = pinchSpread(); down = null; return; }   // a pinch, not a tap
@@ -698,6 +833,7 @@ canvas.addEventListener('pointerdown', e => {
 function endTouch(e) { touchPts.delete(e.pointerId); if (touchPts.size < 2) pinchDist = 0; }
 window.addEventListener('pointercancel', e => { down = null; endTouch(e); });
 window.addEventListener('pointermove', e => {
+  if (inGame) return;
   if (touchPts.has(e.pointerId)) touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2 && pinchDist > 0) {
     const d = pinchSpread();
@@ -714,17 +850,25 @@ window.addEventListener('pointermove', e => {
   if (!down && e.target === canvas && !PHONE) {   // show where a click would take you
     const p = S.atSketch || anim ? null : pickUnder(e);
     pointedPortal = p && p.portal ? p.portal : null;   // (its name glows)
-    canvas.style.cursor = p && (p.sketch || p.lightSwitch || p.portal || p.gallery) ? 'pointer' : 'default';   // (the floor's only clickable on phones)
+    picker.hover(p && p.cardGame || null);             // (a card game glows up and leans toward you)
+    canvas.style.cursor = p && (p.sketch || p.lightSwitch || p.portal || p.gallery || p.cardGame || p.session
+      || (cardSeat == null && (p.cardSeat != null || p.cardTable))) ? 'pointer' : 'default';   // (the floor's only clickable on phones)
   }
 });
 window.addEventListener('pointerup', e => {
+  if (inGame) { down = null; endTouch(e); return; }
   const wasTap = down && down.act && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
   down = null;
   endTouch(e);
   if (!wasTap || !S.myName || S.atSketch || anim || leaving || S.galleryOpen) return;
   const p = pickUnder(e);
   if (!p) return;
-  if (p.sketch) enterSketch();
+  if (p.cardGame) launchGame(p.cardGame);
+  else if (p.session) watchSession(p.session);
+  else if (p.cardSeat != null) { if (cardSeat == null) sitAtTable(p.cardSeat); }
+  else if (p.cardTable) { if (cardSeat == null) sitAtTable(nearestFreeSeat(me.x, me.z)); }
+  else if (cardSeat != null) return;   // (sitting at the card table: stand up first, with Z)
+  else if (p.sketch) enterSketch();
   else if (p.lightSwitch) nextNeon();
   else if (p.portal) goRoom(p.portal);
   else if (p.floor && e.pointerType === 'touch') walkTo(p.floor.x, p.floor.z);   // (tap to walk with a finger only; with a mouse it's W A S D)
@@ -735,12 +879,19 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (inGame) inGame.play.resize();
 });
 
 // ---------- Main loop ----------
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
+  if (inGame) {   // (away in a card game of its own: just the game, drawn in its own scene)
+    sessions.update(dt, clock.elapsedTime);
+    inGame.play.update(dt, clock.elapsedTime);
+    renderer.render(inGame.play.scene, inGame.play.camera);
+    return;
+  }
   if (anim) {
     anim.t += dt;
     const e = easeInOut(Math.min(anim.t / anim.dur, 1));
@@ -768,6 +919,8 @@ renderer.setAnimationLoop(() => {
   moveAvatars(dt);
   updatePortraits(dt, clock.elapsedTime);
   updateSketch(dt);
+  picker.update(dt, clock.elapsedTime);
+  sessions.update(dt, clock.elapsedTime);
   renderer.render(scene, camera);   // (no extra glow pass: it only cost the computer without making the pieces better)
 });
 

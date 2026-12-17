@@ -19,7 +19,7 @@
 //   The hammer (H, or 🔨 over the paint): click a block and a toy mallet swings down on it: the block squishes
 //     flat and pops into soft chunks that bounce on the cushions. Everyone sees blocks pop when they go.
 //   The paint (P, or 🖌 over the build button): click a block and it takes the color and shade picked in the tray,
-//     with a little splash of paint drops.
+//     with a little splash of paint drops. Hold the left button and sweep: every block the pointer crosses gets painted.
 //   X-ray (X, or 👁 over the hammer): the blueprint: every block shrinks to a small glowing orb in its color, and a
 //     see-through laser lattice lights up along every floor square, all three ways, so you can see the framework and
 //     what's inside a build. Click an orb to pick up its color and shade. X again and they grow back.
@@ -58,7 +58,7 @@ const COLORS = [   // the swatches: name, color (the soft ones first, then the s
 // white), and how much it glows
 const SHADES = [['Dark', 1, 0.55, 0, 0], ['Normal', 0, 1, 0, 0], ['Bright', 2, 1.1, 0.3, 0], ['Glow', 3, 1, 0.1, 1], ['Glowing', 4, 1, 0.22, 2]];
 const NORMAL = 1;
-const MAX = 15, MAX_BLOCKS = 12000, MAX_GLOW = 3000, MAX_CHUNKS = 400;
+const MAX = 15, MAX_BLOCKS = 36450, MAX_GLOW = 36450, MAX_CHUNKS = 400;   // (enough to fill the whole room: 45 x 54 spots, 15 high, glowing or not)
 const valueOf = (c, s) => (c < 8 ? c : 40 + c - 8) + 8 * SHADES[s][1];
 function decode(v) {   // -> [color, shade]
   v = Math.max(0, Math.floor(v) || 0);
@@ -405,7 +405,15 @@ export function makeBuilder({ scene, camera, canvas, TILE, HX, HZ, RH, onEdit })
     set(ref(db, 'game/blocks/' + k), v).catch(() => {});
     const p = spotOfKey(k); p.y += B * 0.45;
     burst(p, v, 9, 0.35, 0.55);   // (a little splash of paint drops)
-    try { sfx.flip(); } catch (e) {}
+    const now = performance.now();
+    if (now - lastPaintSfx > 90) { lastPaintSfx = now; try { sfx.flip(); } catch (e) {} }   // (a steady tick on a long sweep, not one per block)
+  }
+  let lastPaintSfx = 0;
+  let stroke = null;   // (the blocks painted in this sweep, each only once)
+  function keyOfHit(hits) {
+    const h = hits.find(x => x.object === mesh || x.object === glowMesh || x.object.userData.floor);
+    if (!h || h.instanceId == null) return null;
+    return h.object === mesh ? order[h.instanceId] : h.object === glowMesh ? orderGlow[h.instanceId] : null;
   }
 
   // ---------- Placing (never taking away: that's the hammer's job) ----------
@@ -451,7 +459,7 @@ export function makeBuilder({ scene, camera, canvas, TILE, HX, HZ, RH, onEdit })
   const moveSel = new Set();   // the picked squares, "ix_iz"
   const carryGroup = new THREE.Group();
   scene.add(carryGroup);
-  const carrySet = makeSet(carryGroup, 6000, 2000);
+  const carrySet = makeSet(carryGroup, MAX_BLOCKS, MAX_GLOW);   // (any size section can be carried)
   carrySet.mesh.raycast = carrySet.glowMesh.raycast = () => {};
   const selMarks = new THREE.Group();
   scene.add(selMarks);
@@ -784,6 +792,15 @@ export function makeBuilder({ scene, camera, canvas, TILE, HX, HZ, RH, onEdit })
     get editing() { return editing; },
     get cursor() { return !editing ? null : hammerOn ? HAMMER_CURSOR : paintOn ? BRUSH_CURSOR : null; },
     toggle,
+    get canSweep() { return editing && paintOn && !xray && !carry; },   // (paint on: holding the left button paints across blocks)
+    sweepStart() { stroke = new Set(); },
+    sweepHit(hits) {   // (one point along the sweep: the block under it takes the paint, once per sweep)
+      if (!stroke) return;
+      const k = keyOfHit(hits);
+      if (!k || stroke.has(k)) return;
+      stroke.add(k); paint(k);
+    },
+    sweepEnd() { const n = stroke ? stroke.size : 0; stroke = null; return n; },
     start() {
       onValue(ref(db, 'game/saveList'), s => { saveList = s.val() || {}; drawSaves(); });
       onValue(ref(db, 'game/blocks'), s => {

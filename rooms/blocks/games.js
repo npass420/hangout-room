@@ -716,9 +716,17 @@ canvas.addEventListener('pointerdown', e => {
   if (touchPts.size === 2) { pinchDist = pinchSpread(); down = null; return; }   // a pinch, not a tap
   down = { x: e.clientX, y: e.clientY, look: e.button === 2 || e.pointerType === 'touch', act: e.button === 0 };   // (right-drag turns the view, left clicks; a finger does both)
   lastX = e.clientX; lastY = e.clientY;
+  if (down.act && e.pointerType !== 'touch' && S.myName && builder.canSweep) {   // (paint on: the sweep starts with the block under the pointer)
+    down.sweep = true; builder.sweepStart(); sweepAt(e.clientX, e.clientY);
+  }
 });
+function sweepAt(x, y) {   // (paint the block under one screen point)
+  pointer.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  builder.sweepHit(raycaster.intersectObjects(scene.children, true).filter(h => shown(h.object) && !h.object.userData.avatar));
+}
 function endTouch(e) { touchPts.delete(e.pointerId); if (touchPts.size < 2) pinchDist = 0; }
-window.addEventListener('pointercancel', e => { down = null; endTouch(e); });
+window.addEventListener('pointercancel', e => { if (down && down.sweep) builder.sweepEnd(); down = null; endTouch(e); });
 window.addEventListener('pointermove', e => {
   if (touchPts.has(e.pointerId)) touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touchPts.size === 2 && pinchDist > 0) {
@@ -732,6 +740,11 @@ window.addEventListener('pointermove', e => {
     yaw -= (e.clientX - lastX) * k;
     pitch = Math.max(-1.2, Math.min(1.2, pitch - (e.clientY - lastY) * k));
   }
+  if (down && down.sweep) {   // (sweeping paint: check points along the way so a fast sweep doesn't skip blocks)
+    const d = Math.hypot(e.clientX - lastX, e.clientY - lastY);
+    const n = Math.min(12, Math.max(1, Math.ceil(d / 8)));
+    for (let i = 1; i <= n; i++) sweepAt(lastX + (e.clientX - lastX) * i / n, lastY + (e.clientY - lastY) * i / n);
+  }
   lastX = e.clientX; lastY = e.clientY;
   if (!down && e.target === canvas && !PHONE) {   // show where a click would take you
     const p = pickUnder(e);
@@ -741,7 +754,8 @@ window.addEventListener('pointermove', e => {
 });
 let lastTap = { t: 0, x: 0, y: 0 };
 window.addEventListener('pointerup', e => {
-  const wasTap = down && down.act && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
+  const swept = down && down.sweep ? builder.sweepEnd() : 0;
+  const wasTap = !swept && down && down.act && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6;
   down = null;
   endTouch(e);
   if (!wasTap || !S.myName) return;

@@ -1,23 +1,21 @@
 // =====================================================================================================================
-// >>>>> START OF FILE: Haven/rooms/arcade/arcade.js <<<<<
+// >>>>> START OF FILE: Studio/rooms/arcade/arcade.js (file 2 of 3, 704 lines) <<<<<
 // The Arcade (base room, no games yet): reached by its hot pink portal on the Gallery's portal wall (bottom row, right).
-//   The room:  10 m by 8 m, a 3.6 m ceiling. A black carpet, black gloss panels along the bottom of the walls, dark
-//              walls above, a black ceiling. Neon rims run all the way round where the walls meet the floor and the
-//              ceiling and up the four corners, washing their color onto the walls, the ceiling and the floor, with a
-//              soft colored light from each corner.
+//   The room:  10 m by 8 m, a 3.6 m ceiling. A black carpet, dark walls running all the way to the floor (Nate, Dec 14:
+//              no black panels), a black ceiling. Neon rims run all the way round where the walls meet the floor and the
+//              ceiling and up the four corners, washing their color onto the walls and the ceiling (not the floor), with
+//              a soft colored light from each corner.
 //   The light show (lightshow.js, Nate Dec 4, even pattern Dec 11): the floor, the walls and the ceiling covered in an
-//              even arcade carpet pattern of glowing retro shapes, a holo lava lamp of a room. Eight switches in a row
-//              in the back wall's corner play with it, for everyone: Off, Shapes, Color, Size, Movement, Speed, Layers,
+//              even arcade carpet pattern of glowing retro shapes, a holo lava lamp of a room. Nine switches in a row
+//              in the back wall's corner play with it, for everyone: Off, Shapes, Color, Size, Pulse, Movement, Speed, Layers,
 //              Brightness.
 //              Off: the shapes go still, each kind its own hot color, and light up wherever people step. Color also colors the neon and the corner lights; its last color,
 //              Arcade, drifts through all the hot colors.
 //   The back wall (behind you as you come in): the way home, a gold portal with "Gallery" written in gold over it.
-//   The centerpiece (cabinet.js, Nate Dec 12): the Star Shooter ship built big, hovering in the middle of the room
-//              over a gold ringed pad of emerald light, shown at an angle like a car in a showroom (nose toward you
-//              and off to your right). In the far left corner, a black and gold arcade console with amethyst crystal
-//              fins, turned toward the door; its screen shows the Arcade menu. Click either: the view glides up to
-//              the console's screen, fades, and Star Shooter takes the whole screen (games/shooter/shooter.js);
-//              leaving the game fades you back to standing in front of the console. You walk round both.
+//   The ship (cabinet.js, Nate Dec 12; Dec 14 moved to the far left corner, the console gone): the Star Shooter
+//              ship built big, hovering over a pool of emerald light, shown at an angle like a car in a showroom.
+//              Click it: a fade, and Star Shooter takes the whole screen (games/shooter/shooter.js); leaving the
+//              game fades you back to where you stood. You walk round it.
 //   The rest of the floor is kept clear: the games come later, each its own module.
 // Everything a site room has: the name box (skipped when you come in from another room), snowmen walking about, chat,
 // who's here, and the ⌨ instructions bottom right.
@@ -25,7 +23,6 @@
 import * as THREE from 'three';
 import { ref, set, get, update, remove, push, onValue, onDisconnect,
          query, orderByChild, startAt, endAt, onChildAdded } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { db, myId, S, hooks, EYE, renderer, scene, camera, canvas, BASE_FOV, envMap,
          std, RAINBOW, RAINBOW_CSS, colorIndex, makeLabel, PHONE } from '../../shared/core.js';
 import { sfx, setupMute } from '../../shared/sounds.js';
@@ -35,7 +32,7 @@ import { swapTo, takeSwap } from '../../swap.js';
 import { makePortalFrame } from '../../ui/portalframe.js';
 import { lightPanel } from '../../ui/lightpanel.js';
 import { wallText } from '../../ui/walltext.js';
-import { makeLightShow, SHAPES, MOVES, SIZES, SPEEDS, LAYERS, BRIGHTS } from './lightshow.js';
+import { makeLightShow, SHAPES, MOVES, MOTIONS, SIZES, SPEEDS, LAYERS, BRIGHTS } from './lightshow.js';
 import { homeSpot } from '../gallery/wall.js';
 import { build as buildCabinet, LAYOUT as CAB_LAYOUT } from './cabinet.js';
 import { startShooter } from '../../games/shooter/shooter.js';
@@ -43,9 +40,8 @@ import { startShooter } from '../../games/shooter/shooter.js';
 const KEY = 'arcade';                // (its place in the database)
 const HX = 5, HZ = 4, RH = 3.6;      // half the room's width and length, its height
 const WALK = 2.2;                    // walking speed, meters a second
-const PANEL = 1.0;                   // the black gloss panels' height along the bottom of the walls
-const CAB = CAB_LAYOUT.console;   // the console (cabinet.js): in the far left corner, turned toward the door; how close you can walk to it
-const SHIP = CAB_LAYOUT.ship;     // the big ship hovering in the middle of the room
+const PANEL = 0;                     // (Nate, Dec 14: no black panels along the bottom of the walls; the walls run to the floor)
+const SHIP = CAB_LAYOUT.ship;     // the big ship hovering in the far left corner (cabinet.js); how close you can walk to it
 
 setupHud();
 document.querySelector('#ui h1').textContent = 'Arcade';
@@ -90,15 +86,10 @@ const WALLS = [   // (each wall: its middle, which way it faces, its length)
   { x: HX, z: 0, ry: -Math.PI / 2, len: HZ * 2 }   // the right wall
 ];
 const wallMat = new THREE.MeshStandardMaterial({ color: 0x0f0c16, roughness: 0.85 });
-const blackGloss = new THREE.MeshPhysicalMaterial({ color: 0x07060a, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.06, envMap, envMapIntensity: 0.6 });
 for (const w of WALLS) {
   const along = new THREE.Vector3(Math.cos(w.ry), 0, -Math.sin(w.ry)), inward = new THREE.Vector3(Math.sin(w.ry), 0, Math.cos(w.ry));
   const place = (mesh, a, y, out) => { mesh.position.copy(new THREE.Vector3(w.x, y, w.z).addScaledVector(along, a).addScaledVector(inward, out)); mesh.rotation.y = w.ry; room.add(mesh); return mesh; };
-  place(new THREE.Mesh(new THREE.PlaneGeometry(w.len, RH - PANEL), wallMat), 0, PANEL + (RH - PANEL) / 2, 0).receiveShadow = true;
-  // the black gloss panels along the bottom, with thin dark seams between them
-  const n = Math.round(w.len / 1.25), step = w.len / n;
-  for (let i = 0; i < n; i++) place(new THREE.Mesh(new RoundedBoxGeometry(step - 0.012, PANEL, 0.03, 2, 0.006), blackGloss), -w.len / 2 + step * (i + 0.5), PANEL / 2, 0.015);
-  place(new THREE.Mesh(new RoundedBoxGeometry(w.len, 0.035, 0.05, 2, 0.01), blackGloss), 0, PANEL + 0.0175, 0.025);   // (the cap along the panels' top)
+  place(new THREE.Mesh(new THREE.PlaneGeometry(w.len, RH), wallMat), 0, RH / 2, 0).receiveShadow = true;
 }
 
 // ---------- Neon: rims all the way round at the floor and the ceiling, and up the four corners ----------
@@ -125,7 +116,7 @@ function fadeTex(brightAtTop) {   // (white fading to black, for the glow washin
 const IN = 0.05, TOP_Y = RH - 0.06, LOW_Y = 0.06;
 const tubeMats = GLOW.map(([, op, core]) => neonMat(op, core));
 const down = fadeTex(true), up = fadeTex(false);
-const washMats = { ceil: neonMat(0.55, false, up), wallTop: neonMat(0.45, false, down), wallLow: neonMat(0.4, false, up), floor: neonMat(0.35, false, up) };
+const washMats = { ceil: neonMat(0.55, false, up), wallTop: neonMat(0.45, false, down), wallLow: neonMat(0.4, false, up) };
 const tube = (len, x, y, z, ry, upright) => GLOW.forEach(([k], i) => {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(0.009 * k, 0.009 * k, len, 10), tubeMats[i]);
   if (!upright) { m.rotation.z = Math.PI / 2; m.rotation.y = ry; }
@@ -145,8 +136,7 @@ for (const w of WALLS) {
   const wash = (w2, h, mat, y, z, flat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w2, h), mat); m.position.set(0, y, z); if (flat) m.rotation.x = flat; side.add(m); };
   wash(w.len, 0.9, washMats.ceil, RH - 0.004, 0.45, Math.PI / 2);   // (on the ceiling, brightest at the wall)
   wash(w.len, 0.7, washMats.wallTop, RH - 0.35, 0.004);              // (down the top of the wall)
-  wash(w.len, 0.8, washMats.wallLow, 0.4, 0.034);                    // (up the panels from the floor rim)
-  wash(w.len, 0.8, washMats.floor, 0.004, 0.4, -Math.PI / 2);        // (out across the carpet)
+  wash(w.len, 0.8, washMats.wallLow, 0.4, 0.004);                    // (up the wall from the floor rim; Nate, Dec 14: no glow across the floor)
 }
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) tube(RH - 0.12, sx * (HX - IN), RH / 2, sz * (HZ - IN), 0, true);   // (up the corners)
 scene.add(new THREE.HemisphereLight(0x8a78b0, 0x0a0610, 0.5));
@@ -168,17 +158,18 @@ scene.add(home.group);
 const homeWords = wallText('Gallery', { height: 0.24, glow: '#ffc35a' });   // (under the frame)
 homeWords.position.set(0, 0.78, HZ - 0.004); homeWords.rotation.y = Math.PI;
 scene.add(homeWords);
-// ---------- The light show and its eight switches (back wall, its right corner as you face it) ----------
-const SWITCHES = [['off', 'Off'], ['shape', 'Shapes'], ['color', 'Color'], ['size', 'Size'], ['move', 'Movement'], ['speed', 'Speed'], ['layers', 'Layers'], ['bright', 'Brightness']];
+// ---------- The light show and its nine switches (back wall, its right corner as you face it) ----------
+const SWITCHES = [['off', 'Off'], ['shape', 'Shapes'], ['color', 'Color'], ['size', 'Size'], ['move', 'Pulse'], ['motion', 'Movement'], ['speed', 'Speed'], ['layers', 'Layers'], ['bright', 'Brightness']];
+// (the Pulse switch keeps the database name 'move' from when it was called Movement; Movement is now 'motion')
 const SW_Y = 1.3, SW_STEP = 0.24, SW_X0 = -(HX - 0.35);   // (the first switch nearest the corner, the rest toward the portal)
 const show = makeLightShow({ HX, HZ, RH, PANEL, keepOut: [
   { x: 0, y: 1.85, w: 2.4, h: 2.6 },                                                  // (the portal home, its lamp and "Gallery" under it)
   { x: SW_X0 + SW_STEP * (SWITCHES.length - 1) / 2, y: SW_Y - 0.05, w: SW_STEP * SWITCHES.length + 0.3, h: 0.7 }   // (the switches)
 ] });
 scene.add(show.group);
-// ---------- The centerpiece (cabinet.js, Nate Dec 12): the big Star Shooter ship in the middle, the console front left ----------
+// ---------- The ship (cabinet.js): the big Star Shooter ship in the far left corner, the way into the game ----------
 const cabinet = buildCabinet({ envMap });
-cabinet.position.set(0, 0, 0);   // (cabinet.js places the ship and the console in the room itself)
+cabinet.position.set(0, 0, 0);   // (cabinet.js places the ship in the room itself)
 scene.add(cabinet);
 const panels = {};
 SWITCHES.forEach(([key, name], i) => {
@@ -193,7 +184,7 @@ SWITCHES.forEach(([key, name], i) => {
 });
 // what the switches are set to (shared through arcade/game/neon for the color, arcade/game/lights for the rest)
 let neonIndex = -1;
-const lights = { off: 0, shape: 0, size: 1, move: 0, speed: 1, layers: 1, bright: 1 };
+const lights = { off: 0, shape: 0, size: 1, move: 0, motion: 1, speed: 1, layers: 1, bright: 1 };
 const roomColor = new THREE.Color(NEON_COLORS[0][1]);
 function applyColor(col) {   // the neon, the corner lights, the light show and the switches' orbs
   const hot = col.clone().lerp(new THREE.Color(0xffffff), 0.3);   // (the core a little white-hot, but clearly the color)
@@ -220,8 +211,9 @@ function setLights(v) {
   lights.off = v.off ? 1 : 0;
   lights.shape = pick(v.shape, SHAPES.length, 0); lights.size = pick(v.size, SIZES.length, 1);
   lights.move = pick(v.move, MOVES.length, 0); lights.speed = pick(v.speed, SPEEDS.length, 1);
+  lights.motion = pick(v.motion, MOTIONS.length, 1);
   lights.layers = pick(v.layers, LAYERS.length, 1); lights.bright = pick(v.bright, BRIGHTS.length, 1);
-  show.set({ off: lights.off, shape: lights.shape, size: lights.size, move: lights.move, speed: lights.speed, layers: lights.layers, bright: lights.bright });
+  show.set({ off: lights.off, shape: lights.shape, size: lights.size, move: lights.move, motion: lights.motion, speed: lights.speed, layers: lights.layers, bright: lights.bright });
   if (neonIndex !== DRIFT) applyColor(roomColor);   // (the Off switch's orb lights or dims; drifting, the frame loop does it)
 }
 setNeon(0);
@@ -240,6 +232,7 @@ function flipSwitch(key) {   // a click on a switch: the next option, for everyo
     if (key === 'shape') next.shape = (lights.shape + 1) % SHAPES.length;
     if (key === 'size') next.size = (lights.size + 1) % SIZES.length;
     if (key === 'move') next.move = (lights.move + 1) % MOVES.length;
+    if (key === 'motion') next.motion = (lights.motion + 1) % MOTIONS.length;
     if (key === 'speed') next.speed = (lights.speed + 1) % SPEEDS.length;
     if (key === 'layers') next.layers = (lights.layers + 1) % LAYERS.length;
     if (key === 'bright') next.bright = (lights.bright + 1) % BRIGHTS.length;
@@ -247,7 +240,7 @@ function flipSwitch(key) {   // a click on a switch: the next option, for everyo
     setLights(next);
     says = key === 'off' ? (next.off ? '✨ Off: step and see' : '✨ Light show on')
          : key === 'shape' ? `✨ Shapes: ${SHAPES[next.shape]}` : key === 'size' ? `✨ Size: ${SIZES[next.size]}`
-         : key === 'move' ? `✨ Movement: ${MOVES[next.move]}` : key === 'speed' ? `✨ Speed: ${SPEEDS[next.speed]}`
+         : key === 'move' ? `✨ Pulse: ${MOVES[next.move]}` : key === 'motion' ? `✨ Movement: ${MOTIONS[next.motion]}` : key === 'speed' ? `✨ Speed: ${SPEEDS[next.speed]}`
          : key === 'layers' ? `✨ Layers: ${LAYERS[next.layers]}` : `✨ Brightness: ${BRIGHTS[next.bright]}`;
   }
   hooks.banner(says, 1.5);
@@ -306,7 +299,7 @@ function makeAvatar(name, c) {
 const LIMIT_X = HX - 0.45, LIMIT_Z = HZ - 0.45;
 function clampSpot(x, z) {
   x = Math.max(-LIMIT_X, Math.min(LIMIT_X, x)); z = Math.max(-LIMIT_Z, Math.min(LIMIT_Z, z));
-  for (const B of [CAB, SHIP]) {   // (round the console and the ship, never through them)
+  for (const B of [SHIP]) {   // (round the ship, never through it)
     const dx = x - B.x, dz = z - B.z, d = Math.hypot(dx, dz);
     if (d < B.keep) { if (d < 1e-4) x = B.x + B.keep; else { x = B.x + dx / d * B.keep; z = B.z + dz / d * B.keep; } }
   }
@@ -473,8 +466,8 @@ const KEYS = [
   ['Walking', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Right-drag', 'Look around'],
     ['Scroll', 'Zoom'], ['R', 'Look straight ahead again'], ['Right-click', 'Close whatever\'s open']]],
   ['The room', [['Gold portal', 'On the back wall, behind you as you come in: back to the Gallery'],
-    ['Arcade console', 'In the far left corner (or click the big ship in the middle): plays Star Shooter'],
-    ['Light switches', 'In the back wall\'s corner, for everyone: Off (still shapes that light up where you step), Shapes, Color, Size, Movement, Speed, Layers (1, 2, 3), Brightness (bright, brighter, glowing)']]]
+    ['The ship', 'In the far left corner: click it to play Star Shooter'],
+    ['Light switches', 'In the back wall\'s corner, for everyone: Off (still shapes that light up where you step), Shapes, Color, Size, Pulse (how the light moves), Movement (how the shapes move), Speed, Layers (1, 2, 3), Brightness (bright, brighter, glowing)']]]
 ];
 const keysBtn = document.createElement('button');
 keysBtn.id = 'keysBtn'; keysBtn.className = 'corner'; keysBtn.title = 'Instructions'; keysBtn.textContent = '⌨';
@@ -624,44 +617,30 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// ---------- Playing at the cabinet: glide up to its screen, fade, the game takes the screen; back out the same way ----------
-let game = null, glide = null;
+// ---------- Playing: click the ship, fade to dark, the game takes the screen; back out where you stood ----------
+let game = null, starting = false;
 const hidden = [];
 function hideRoomUi(hide) {   // (the room's buttons and words hide while you play: the game has its own)
   if (hide) { for (const el of document.body.children) if (el !== canvas && el !== flash && el.id !== 'starShooter' && el.tagName !== 'SCRIPT' && el.style.display !== 'none') { hidden.push([el, el.style.display]); el.style.display = 'none'; } }
   else { for (const [el, d] of hidden) el.style.display = d; hidden.length = 0; }
 }
 function playShooter() {
-  if (game || glide || leaving || !S.myName) return;
+  if (game || starting || leaving || !S.myName) return;
+  starting = true;
   try { sfx.ping(); } catch (e) {}
   me.tx = me.tz = null; marker.visible = false; keys.clear();
-  // in front of the console's screen, looking straight at it (it's turned toward the door, leaning back a little)
-  const S2 = CAB_LAYOUT.screen, out = Math.cos(S2.tilt) * 0.58;
-  const to = { x: S2.x + Math.sin(S2.ry) * out, y: S2.y + Math.sin(S2.tilt) * 0.58, z: S2.z + Math.cos(S2.ry) * out, yaw: S2.ry, pitch: -S2.tilt };
-  glide = { t: 0, from: { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw, pitch }, to };
-}
-function glideStep(dt) {
-  glide.t += dt / 1.2;
-  const k = Math.min(1, glide.t), e = k * k * (3 - 2 * k), f = glide.from, g = glide.to;
-  let dy = g.yaw - f.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-  camera.position.set(f.x + (g.x - f.x) * e, f.y + (g.y - f.y) * e, f.z + (g.z - f.z) * e);
-  camera.rotation.set(f.pitch + (g.pitch - f.pitch) * e, f.yaw + dy * e, 0);
-  if (k > 0.72) flash.style.opacity = '1';
-  if (k >= 1 && !game) {
-    glide = null;
-    setTimeout(() => {   // (once the fade to dark has finished, the game takes over and the dark lifts)
-      hideRoomUi(true);
-      game = startShooter({ renderer, envMap, phone: PHONE, onExit: leaveShooter });
-      flash.style.opacity = '0';
-    }, 380);
-  }
+  flash.style.transition = 'opacity 0.35s'; flash.style.opacity = '1';
+  setTimeout(() => {   // (once the fade to dark has finished, the game takes over and the dark lifts)
+    starting = false;
+    hideRoomUi(true);
+    game = startShooter({ renderer, envMap, phone: PHONE, onExit: leaveShooter });
+    flash.style.opacity = '0';
+  }, 380);
 }
 function leaveShooter() {
   flash.style.transition = 'none'; flash.style.opacity = '1';
   game = null;
   hideRoomUi(false);
-  [me.x, me.z] = clampSpot(CAB.x + Math.sin(CAB.ry) * 1.2, CAB.z + Math.cos(CAB.ry) * 1.2);   // (standing in front of the console, facing it)
-  yaw = CAB.ry; pitch = -0.05;
   renderer.setSize(window.innerWidth, window.innerHeight);
   requestAnimationFrame(() => { flash.style.transition = 'opacity 0.35s'; flash.style.opacity = '0'; });
 }
@@ -680,7 +659,6 @@ function stepFrom(id, x, z) {
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   if (game) { game.frame(dt); return; }   // (playing: the game draws the whole screen)
-  if (glide) { glideStep(dt); show.update(t); cabinet.userData.tick(dt, t); renderer.render(scene, camera); return; }
   let went = keyWalk(dt);
   if (me.tx != null) {
     const dx = me.tx - me.x, dz = me.tz - me.z, d = Math.hypot(dx, dz), step = Math.min(d, WALK * dt);
@@ -723,4 +701,4 @@ const frames = n => new Promise(r => { const f = () => (--n <= 0 ? r() : window.
   await frames(2);
   window.dispatchEvent(new Event('room-ready'));
 })();
-// >>>>> END OF FILE: Haven/rooms/arcade/arcade.js <<<<<
+// >>>>> END OF FILE: Studio/rooms/arcade/arcade.js (file 2 of 3, 704 lines) <<<<<

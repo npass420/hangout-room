@@ -1,5 +1,5 @@
 // =====================================================================================================================
-// >>>>> START OF FILE: Haven/rooms/arcade/lightshow.js <<<<<
+// >>>>> START OF FILE: Studio/rooms/arcade/lightshow.js (file 1 of 3, 349 lines) <<<<<
 // The Arcade's light show: the whole room (floor, walls above the black panels, ceiling) covered in an even pattern of
 // glowing retro shapes, like a real arcade carpet, a holo lava lamp of a room you play with from the switches on the
 // back wall (Nate, Dec 4; rebuilt as an even pattern with layers Dec 11).
@@ -9,12 +9,16 @@
 //   - Layers 1, 2, 3: layer 1 the big shapes; layer 2 smaller shapes set in the gaps between them along each row;
 //     layer 3 tiny dots and crosses in the gaps between the rows. Each layer a little dimmer than the one before.
 //   - The shapes are drawn in code: one sheet of eight glowing white shapes, tinted in the shader.
-//   - Switches (arcade.js): Off, Shapes, Color, Size, Movement, Speed, Layers, Brightness. Everything here just takes the settings.
+//   - Switches (arcade.js): Off, Shapes, Color, Size, Pulse, Movement, Speed, Layers, Brightness. Everything here just takes the settings.
 //       Off        the shapes stay still, each kind its own hot color, dim, and light up wherever people step
 //       Shapes     Retro mix, Stars, Bolts, Rings, Dots, Squiggles
 //       Color      set by arcade.js (it also colors the neon rims and the corner lights)
 //       Size       small, medium, large
-//       Movement   Lava, Ripple, Chase, Sparkle, Pulse, Rain, Spiral (how the light moves through the shapes)
+//       Pulse      Lava, Ripple, Chase, Sparkle, Pulse, Rain, Spiral (how the light moves through the shapes; this was
+//                  the Movement switch until Dec 14)
+//       Movement   how the shapes themselves move (Nate, Dec 14): Still, Drift (each layer sliding its own way, the old
+//                  always-on drift), Spin, Orbit (each circling its own spot), Spread (pouring out from the middle of
+//                  each surface, growing as they go), Float (a slow wave), Wander (each its own lazy path and back)
 //       Speed      slow, medium, fast
 //       Layers     1, 2, 3 (Nate, Dec 12: each layer drifts across the walls, floor and ceiling its own way, so they
 //                  cross over each other; they hold still while Off; they fade round the back wall's portal and switches)
@@ -22,17 +26,18 @@
 //   makeLightShow({ HX, HZ, RH, PANEL, keepOut })   keepOut: [{ x, y, w, h }] spots on the back wall to leave clear
 //     gives back {
 //       group                 add it to the scene
-//       set({ off, shape, size, move, speed, layers, bright })   any of them (numbers: which option)
+//       set({ off, shape, size, move, motion, speed, layers, bright })   any of them (numbers: which option)
 //       color(THREE.Color)    the room's color (every frame is fine: the Arcade color drifts)
 //       step(x, z)            someone stepped here (the footsteps, shown while Off)
 //       update(t)             every frame
 //     }
-//   SHAPES, MOVES, SIZES, SPEEDS, LAYERS, BRIGHTS   the options' names, in order
+//   SHAPES, MOVES, MOTIONS, SIZES, SPEEDS, LAYERS, BRIGHTS   the options' names, in order (MOVES: the Pulse switch)
 // =====================================================================================================================
 import * as THREE from 'three';
 
 export const SHAPES = ['Retro', 'Stars', 'Bolts', 'Rings', 'Dots', 'Squiggles'];
 export const MOVES = ['Lava', 'Ripple', 'Chase', 'Sparkle', 'Pulse', 'Rain', 'Spiral'];
+export const MOTIONS = ['Still', 'Drift', 'Spin', 'Orbit', 'Spread', 'Float', 'Wander'];
 export const SIZES = ['Small', 'Medium', 'Large'];
 export const SPEEDS = ['Slow', 'Medium', 'Fast'];
 export const LAYERS = ['1', '2', '3'];
@@ -142,15 +147,34 @@ function pattern(w, h, keep = () => true) {
 
 const VERT = `
   attribute vec2 aAt; attribute float aSeed; attribute float aKind; attribute float aLayer; attribute float aTurn;
-  uniform float uTime, uSize, uOff, uLayers, uDrift; uniform vec2 uWH; uniform vec4 uKeep[${KEEPS}];
+  uniform float uTime, uSize, uOff, uLayers, uDrift, uMotion; uniform vec2 uWH; uniform vec4 uKeep[${KEEPS}];
   varying vec2 vUv; varying vec3 vCenter; varying float vSeed; varying float vKind; varying float vLayer; varying float vFade;
   void main() {
     vUv = uv; vSeed = aSeed; vKind = aKind; vLayer = aLayer;
-    // the layer drifts across the surface, wrapping round at its edges (fading out and back in there)
-    vec2 v = aLayer < 0.5 ? vec2(${DRIFT[0].join(', ')}) : aLayer < 1.5 ? vec2(${DRIFT[1].join(', ')}) : vec2(${DRIFT[2].join(', ')});
-    vec2 at = mod(aAt + uWH * 0.5 + v * uDrift, uWH) - uWH * 0.5;
+    // how the shapes move (the Movement switch; uDrift is the show's own clock, held while Off)
+    int mo = int(uMotion + 0.5);
+    float dk = uDrift, sd = aSeed * 6.2832, grow = 1.0, born = 1.0;
+    vec2 at = aAt;
+    if (mo == 1) {   // Drift: each layer slides across the surface its own way, wrapping round at the edges
+      vec2 v = aLayer < 0.5 ? vec2(${DRIFT[0].join(', ')}) : aLayer < 1.5 ? vec2(${DRIFT[1].join(', ')}) : vec2(${DRIFT[2].join(', ')});
+      at = mod(aAt + uWH * 0.5 + v * dk, uWH) - uWH * 0.5;
+    } else if (mo == 3) {   // Orbit: each circles its own spot, neighbors the other way round
+      float od = aSeed < 0.5 ? 1.0 : -1.0;
+      at += 0.14 * vec2(cos(dk * 0.9 * od + sd), sin(dk * 0.9 * od + sd));
+    } else if (mo == 4) {   // Spread: pouring out from the middle of the surface, growing as they go, new ones from the middle
+      float far = length(uWH * 0.5), r0 = length(aAt);
+      vec2 dirv = r0 > 0.001 ? aAt / r0 : vec2(cos(sd), sin(sd));
+      float r = mod(r0 + dk * 0.22, far);
+      at = dirv * r;
+      grow = 0.45 + 0.9 * r / far;
+      born = smoothstep(0.0, 0.5, r);   // (new ones fade in at the middle)
+    } else if (mo == 5) {   // Float: a slow wave rolling across the surface
+      at.y += 0.13 * sin(dk * 1.3 - aAt.x * 0.8 + aLayer * 1.7);
+    } else if (mo == 6) {   // Wander: each its own lazy path, coming back round
+      at += vec2(0.2 * sin(dk * 0.37 + sd * 3.1) + 0.08 * sin(dk * 0.91 + sd * 7.3), 0.17 * cos(dk * 0.29 + sd * 5.7) + 0.07 * cos(dk * 0.83 + sd * 2.3));
+    }
     vec2 edge = uWH * 0.5 - abs(at);
-    vFade = smoothstep(0.0, 0.3, min(edge.x, edge.y));
+    vFade = smoothstep(0.0, 0.3, min(edge.x, edge.y)) * born;
     for (int i = 0; i < ${KEEPS}; i++) {   // (and away round the spots left clear)
       vec4 k = uKeep[i];
       if (k.z <= 0.0) continue;
@@ -159,12 +183,15 @@ const VERT = `
     }
     vCenter = (modelMatrix * vec4(at, 0.0, 1.0)).xyz;
     if (aLayer > uLayers - 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // (a layer that's switched off)
-    // every shape of a layer sways together (each layer the other way), still while Off
+    // turning: Spin spins each one in place (neighbors the other way); Drift and Float sway every shape of a layer
+    // together (each layer the other way); the rest hold their turn
     float dir = mod(aLayer, 2.0) < 0.5 ? 1.0 : -1.0;
-    float spin = aTurn + (1.0 - uOff) * dir * 0.3 * sin(uTime * 0.7 + aLayer * 2.094);
+    float spin = aTurn;
+    if (mo == 2) spin += (aSeed < 0.5 ? 1.0 : -1.0) * dk * (0.8 + 0.5 * aSeed);
+    else if (mo == 1 || mo == 5) spin += (1.0 - uOff) * dir * 0.3 * sin(dk * 0.7 + aLayer * 2.094);
     float c = cos(spin), s = sin(spin);
     float k = aLayer < 0.5 ? ${LAYER_K[0].toFixed(2)} : aLayer < 1.5 ? ${LAYER_K[1].toFixed(2)} : ${LAYER_K[2].toFixed(2)};
-    vec2 p = mat2(c, s, -s, c) * position.xy * uSize * k;
+    vec2 p = mat2(c, s, -s, c) * position.xy * uSize * k * grow;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(at + p, 0.0, 1.0);
   }`;
 const FRAG = `
@@ -204,8 +231,11 @@ const FRAG = `
     gx *= min(1.0, 0.005 / max(lx, 1e-6)); gy *= min(1.0, 0.005 / max(ly, 1e-6));
     // which shape: Retro mixes six, the others are one each (every layer)
     if (vFade < 0.01) discard;
+    // (the kind is rounded first: passed from corner to corner across the shape, a whole number like 3 can arrive as
+    //  2.9999 on some pixels and 3.0001 on others, and those pixels would show bits of the wrong shape: the speckles)
     int set = int(uShape + 0.5);
-    float cell = set == 0 ? (vKind < 1.0 ? 0.0 : vKind < 2.0 ? 1.0 : vKind < 3.0 ? 2.0 : vKind < 4.0 ? 3.0 : vKind < 5.0 ? 5.0 : 6.0)
+    float kind = floor(vKind + 0.5);
+    float cell = set == 0 ? (kind < 0.5 ? 0.0 : kind < 1.5 ? 1.0 : kind < 2.5 ? 2.0 : kind < 3.5 ? 3.0 : kind < 4.5 ? 5.0 : 6.0)
                : set == 1 ? 4.0 : set == 2 ? 3.0 : set == 3 ? 1.0 : set == 4 ? 7.0 : 2.0;
     vec2 at = vec2(mod(cell, 4.0), 1.0 - floor(cell / 4.0)) * vec2(0.25, 0.5);
     vec2 suv = at + vUv * vec2(0.25, 0.5);
@@ -241,7 +271,7 @@ export function makeLightShow({ HX, HZ, RH, PANEL, keepOut = [] }) {
   const shared = {
     uSheet: { value: sheet }, uColor: { value: new THREE.Color(0xff2fa8) }, uTime: { value: 0 }, uOff: { value: 0 },
     uShape: { value: 0 }, uMove: { value: 0 }, uSize: { value: SIZE_M[1] }, uLayers: { value: 2 }, uBright: { value: BRIGHT_K[1] }, uHalo: { value: halo }, uGlow: { value: GLOW_K[1] }, uRH: { value: RH }, uHX: { value: HX }, uHZ: { value: HZ },
-    uSteps: { value: steps }, uDrift: { value: 0 }
+    uSteps: { value: steps }, uDrift: { value: 0 }, uMotion: { value: 1 }
   };
   let speed = SPEED_K[1], clock = 0, drift = 0, lastT = null;
   const mats = [];
@@ -294,7 +324,8 @@ export function makeLightShow({ HX, HZ, RH, PANEL, keepOut = [] }) {
 
   return {
     group,
-    set({ off, shape, size, move, speed: sp, layers, bright } = {}) {
+    set({ off, shape, size, move, motion, speed: sp, layers, bright } = {}) {
+      if (motion != null) shared.uMotion.value = motion;
       if (bright != null) { shared.uBright.value = BRIGHT_K[bright] ?? BRIGHT_K[1]; shared.uGlow.value = GLOW_K[bright] ?? 0; }
       if (layers != null) shared.uLayers.value = (layers | 0) + 1;
       if (off != null) shared.uOff.value = off ? 1 : 0;
@@ -315,4 +346,4 @@ export function makeLightShow({ HX, HZ, RH, PANEL, keepOut = [] }) {
     }
   };
 }
-// >>>>> END OF FILE: Haven/rooms/arcade/lightshow.js <<<<<
+// >>>>> END OF FILE: Studio/rooms/arcade/lightshow.js (file 1 of 3, 349 lines) <<<<<

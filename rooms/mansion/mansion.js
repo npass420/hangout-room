@@ -1,14 +1,15 @@
 // =====================================================================================================================
-// >>>>> START OF FILE: Haven/rooms/mansion/mansion.js <<<<<
-// The Mansion (floor 1, base frame): reached by its green portal on the Gallery's portal wall (bottom row, left end).
-//   A big symmetrical house (plan.js): you come in to the Grand Foyer, and the stairs to floor 2 are hidden somewhere
-//   deep in the house, in the Stair Hall at the back. The 26 rooms between are a maze, each its own theme (library,
-//   chapel, conservatory, ...): only one way leads through, so finding the stairs means finding your way through
-//   the floor (house.js builds it all; props.js is the furniture).
-//   The doors swing open as anyone walks up and close behind. Walk with W A S D, run with Shift, jump with Space.
-//   When you first walk into the Stair Hall the stairs rise out of the floor; top-row 1 shows or hides them any time
-//   (for testing). Floor 2's doors at the top are locked: floor 2 isn't built yet.
-//   The way home: the gold portal in the middle of the foyer's front wall, behind you as you come in.
+// >>>>> START OF FILE: Studio/rooms/mansion/mansion.js (file 5 of 5, 606 lines) <<<<<
+// The Mansion (the Dec 13 rebuild, the base): reached by its green portal on the Gallery's portal wall (bottom row,
+// left end). One floor of big white marble rooms (layout.js): you come in to the wide entry hall at the front, with a
+// side room either side of it and two rows of four rooms behind (house.js builds it all). Every wall between two
+// rooms has wood double doors that swing open as anyone walks up and close behind.
+//   The Star Room (starroom.js), the side room left of the entry: all space until you finish, full of hanging glass orbs
+//   and gold cutouts. The sky shows a constellation: zap the orb that holds it, with E (at the gold dot in the middle of
+//   your view; a tap on a phone). Five in a row unlock its back door (to Room 1) and the marble sweeps back in.
+//   Top-row 1 resets it (testing).
+//   Walk with W A S D, run with Shift, jump with Space. M opens the map (map.js): every room, every door, everyone.
+//   The way home: the gold portal in the middle of the entry hall's front wall, behind you as you come in.
 // Everything a site room has: the name box (skipped when you come in from another room), snowmen walking about,
 // chat, who's here, and the ⌨ instructions bottom right.
 // =====================================================================================================================
@@ -25,7 +26,9 @@ import { makePortalFrame } from '../../ui/portalframe.js';
 import { wallText } from '../../ui/walltext.js';
 import { homeSpot } from '../gallery/wall.js';
 import { buildHouse } from './house.js';
-import { PLAN } from './plan.js';
+import { PLAN, WALL, DOOR_W, DOOR_H, CELL } from './layout.js';
+import { makeMap } from './map.js';
+import { buildStarRoom } from './starroom.js';
 
 const KEY = 'mansion';                    // (its place in the database)
 const WALK = 2.6, RUN = 5.6;              // meters a second
@@ -35,23 +38,74 @@ const R = 0.28, STEP = 0.42, HEAD = 1.78; // your size: how wide, how high a ste
 setupHud();
 document.querySelector('#ui h1').textContent = 'Mansion';
 document.title = 'Mansion';
-renderer.toneMappingExposure = 1.2;
+renderer.toneMappingExposure = 1.0;
 scene.background = new THREE.Color(0x050403);
+camera.near = 0.1; camera.far = 160; camera.updateProjectionMatrix();   // (the house is 72 m across; a near of 0.1 keeps far walls crisp)
 
 // ---------- The house ----------
-const house = buildHouse({ envMap, phone: PHONE });
+const STAR = PLAN.rooms.find(rm => rm.name === 'Left side room').id;
+const house = buildHouse({ envMap, phone: PHONE, skin: STAR });   // (the Star Room's own surfaces hide while it's space)
 scene.add(house.group);
 const solids = house.solids;
 
-// ---------- The way home: the gold portal on the foyer's front wall, "Gallery" in gold under it ----------
-const HOME_S = 1.6;
-const home = makePortalFrame({ swirl: 'gold' });
+// ---------- The Star Room: its back door (to Room 1) stays locked until the chain is found ----------
+const ROOM1 = PLAN.rooms.find(rm => rm.name === 'Room 1').id;
+const starDoor = house.doors.find(d => (d.seg.a === STAR && d.seg.b === ROOM1) || (d.seg.a === ROOM1 && d.seg.b === STAR));
+function lockStarDoor(on) { starDoor.locked = on; starDoor.seg.locked = on; }
+lockStarDoor(true);
+const starRoom = buildStarRoom({
+  room: PLAN.rooms[STAR], envMap, W2: WALL / 2,
+  socketSpot: { x: starDoor.x, y: DOOR_H + 0.95, z: starDoor.z + WALL / 2 + 0.08 },   // (over the back door, on the Star Room's side)
+  doors: house.doors.filter(d => d.seg.a === STAR || d.seg.b === STAR).map(d => ({ x: d.x, z: d.z, locked: d === starDoor })),
+  reveal: house.reveal,
+  on: {
+    start() { hooks.banner(PHONE ? '✨ Find the orb that holds the sky\'s constellation · tap it' : '✨ Find the orb that holds the sky\'s constellation · E to zap it', 3.6); try { sfx.ping(); } catch (e) {} },
+    found(step, total) { hooks.banner(`✦ ${step} of ${total}`, 1.4); try { sfx.poolGood(); } catch (e) {} },
+    wrong() { try { sfx.leave(); } catch (e) {} },
+    miss() {},
+    solved() {
+      hooks.banner('✨ The way opens', 3);
+      try { sfx.win(); setTimeout(() => sfx.whooshSoft(), 600); } catch (e) {}
+      setTimeout(() => house.setDim(STAR, false), 3000);   // (the lights come up as the marble sweeps back in)
+      setTimeout(() => lockStarDoor(false), 5800);          // (the back door opens once the marble's all back)
+    }
+  }
+});
+scene.add(starRoom.group);
+house.setDim(STAR, true);   // (the galaxy is dark: the house's lights dim while you're in it)
+// the zap: E (or a tap on a phone) fires from just below and right of your eyes, at whatever's in the middle of your view
+const zapRay = new THREE.Ray(), zapFrom = new THREE.Vector3();
+function zapAlong(ray) {
+  zapFrom.set(0.18, -0.22, -0.3).applyQuaternion(camera.quaternion).add(camera.position);
+  starRoom.zap(ray, zapFrom);
+}
+function zapCenter() {
+  zapRay.origin.copy(camera.position);
+  zapRay.direction.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  zapAlong(zapRay);
+}
+// the aiming dot: a small gold point in the middle of your view, only in the Star Room
+const aim = document.createElement('div');
+aim.style.cssText = 'position:fixed; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:#ffd36a; box-shadow:0 0 6px 2px rgba(255,200,90,0.7); pointer-events:none; z-index:5; display:none;';
+document.body.appendChild(aim);
+
+// ---------- The map (M) ----------
+const map = makeMap(PLAN, { WALL, DOOR_W, CELL });
+
+// ---------- The way home: the gold portal on the entry hall's front wall, "Gallery" in gold under it ----------
+// (door-sized: standing on the floor like a door, no picture lamp)
+// (Nate, Dec 14: it was far bigger than a door: now the whole frame stands exactly as tall as a doorway with its
+//  casing and header, 4.62 m)
+const HOME_TALL = DOOR_H + 0.42;
+const home = makePortalFrame({ swirl: 'gold', lamp: false });
+const HOME_S = HOME_TALL / new THREE.Box3().setFromObject(home.group).getSize(new THREE.Vector3()).y;
 home.group.scale.setScalar(HOME_S);
-home.group.position.set(house.portalSpot.x, house.portalSpot.y, house.portalSpot.z - 0.045 * HOME_S);
+const homeBox = new THREE.Box3().setFromObject(home.group);
+home.group.position.set(house.portalSpot.x, -homeBox.min.y, house.portalSpot.z - 0.045 * HOME_S);
 home.group.rotation.y = Math.PI;   // (facing into the foyer)
 scene.add(home.group);
-const homeWords = wallText('Gallery', { height: 0.26, glow: '#ffc35a' });
-homeWords.position.set(house.portalSpot.x, house.portalSpot.y - 0.98, house.portalSpot.z - 0.004);
+const homeWords = wallText('Gallery', { height: 0.5, glow: '#ffc35a' });
+homeWords.position.set(house.portalSpot.x, homeBox.max.y - homeBox.min.y + 0.45, house.portalSpot.z - 0.004);   // (over it)
 homeWords.rotation.y = Math.PI;
 scene.add(homeWords);
 
@@ -113,7 +167,7 @@ function refreshAvatars() {
     const fresh = !avatars[id];
     if (fresh) avatars[id] = makeAvatar(p.name, colorIndex(p));
     const a = avatars[id];
-    a.tx = Number.isFinite(p.x) ? p.x : 0; a.tz = Number.isFinite(p.z) ? p.z : 12.6; a.ty = Number.isFinite(p.y) ? p.y : 0;
+    a.tx = Number.isFinite(p.x) ? p.x : 0; a.tz = Number.isFinite(p.z) ? p.z : house.portalSpot.z - 2.2; a.ty = Number.isFinite(p.y) ? p.y : 0;
     if (fresh) a.g.position.set(a.tx, a.ty, a.tz);
   }
 }
@@ -214,12 +268,12 @@ setupMute(document.getElementById('mute'));
 
 // ---------- You ----------
 const hint = document.getElementById('hint');
-hint.textContent = PHONE ? 'Drag to look · tap the floor to walk · find the stairs · the gold portal behind you goes home'
-                         : 'W A S D to walk · Shift to run · Space to jump · find the stairs · ⌨ bottom right for every key';
+hint.textContent = PHONE ? 'Drag to look · tap the floor to walk · the gold portal behind you goes home'
+                         : 'W A S D to walk · Shift to run · Space to jump · M for the map · ⌨ bottom right for every key';
 takeSwap(KEY);   // (always in at the same spot, however you came)
-const me = { x: 0, y: 0, z: house.portalSpot.z - 2.2, vy: 0, ground: true, tx: null, tz: null, phase: 0, moving: 0, eye: EYE };
+const me = { x: 0, y: 0, z: house.portalSpot.z - 3.8, vy: 0, ground: true, tx: null, tz: null, phase: 0, moving: 0, eye: EYE };
 let yaw = 0, pitch = -0.04;   // (facing into the house)
-let myRoom = PLAN.foyer;
+let myRoom = PLAN.entry;
 function mySpot() {
   return { x: +me.x.toFixed(2), z: +me.z.toFixed(2), y: +me.y.toFixed(2) };
 }
@@ -246,7 +300,7 @@ function setFov(f) { camera.fov = Math.max(20, Math.min(BASE_FOV, f)); camera.up
 camera.position.set(me.x, EYE, me.z);
 camera.rotation.set(pitch, yaw, 0);
 
-// ---------- Bumping into things: walls, furniture, closed doors, the stairs ----------
+// ---------- Bumping into things: walls and closed doors ----------
 // (every solid is a box; a box only stops you if it's above your knees and below your head, so you walk up steps
 //  and under the landings)
 function pushOut(x, z, y) {
@@ -326,9 +380,11 @@ document.head.appendChild(css);
 const KEYS = [
   ['Moving', [['W A S D / arrows', 'Walk (left and right arrows turn)'], ['Shift', 'Run'], ['Space', 'Jump'], ['Right-drag', 'Look around'],
     ['Scroll', 'Zoom'], ['R', 'Look straight ahead again'], ['Right-click', 'Close whatever\'s open']]],
-  ['The house', [['Doors', 'Open as you walk up to them, and close behind you'], ['The stairs', 'Hidden in the Stair Hall, somewhere at the back of the house: find your way through the rooms'],
-    ['Gold portal', 'The middle of the foyer\'s front wall, behind you as you come in: back to the Gallery']]],
-  ['Testing', [['1 (top row)', 'Show or hide the stairs']]]
+  ['The house', [['M', 'The map: every room, every door, everyone in the house'], ['Doors', 'Open as you walk up to them, and close behind you'],
+    ['Gold portal', 'The middle of the entry hall\'s front wall, behind you as you come in: back to the Gallery']]],
+  ['The Star Room', [['Left of the entry', 'All space till you finish. Find the orb holding the sky\'s constellation and zap it. Five in a row unlock the back door'],
+    ['E', 'Zap whatever\'s at the gold dot in the middle of your view']]],
+  ['Testing', [['1 (top row)', 'Reset the Star Room with a new chain']]]
 ];
 const keysBtn = document.createElement('button');
 keysBtn.id = 'keysBtn'; keysBtn.className = 'corner'; keysBtn.title = 'Instructions'; keysBtn.textContent = '⌨';
@@ -337,7 +393,7 @@ keysCard.id = 'keysCard';
 keysCard.innerHTML = KEYS.map(([head, rows]) => `<h4>${head}</h4><table>${rows.map(([k, w]) => `<tr><td>${k}</td><td>${w}</td></tr>`).join('')}</table>`).join('');
 document.body.append(keysBtn, keysCard);
 keysBtn.addEventListener('click', () => { keysBtn.blur(); keysBtn.classList.toggle('on', keysCard.classList.toggle('up')); });
-window.addEventListener('close-panels', () => { keysCard.classList.remove('up'); keysBtn.classList.remove('on'); });   // (right-click closes it)
+window.addEventListener('close-panels', () => { keysCard.classList.remove('up'); keysBtn.classList.remove('on'); map.close(); });   // (right-click closes them)
 
 // ---------- Entering ----------
 const nameBox = document.getElementById('nameBox');
@@ -393,11 +449,9 @@ window.addEventListener('keydown', e => {
   if (typing() || !S.myName) return;
   const k = e.key.toLowerCase();
   if (k === 'r' && !e.ctrlKey) { setFov(BASE_FOV); pitch = -0.04; return; }
-  if (e.code === 'Digit1' && !e.repeat) {   // (testing: show or hide the stairs)
-    if (house.stairs.on) { house.stairs.hide(); hooks.banner('Stairs hidden', 1.4); }
-    else { house.stairs.show(true); hooks.banner('Stairs shown', 1.4); }
-    return;
-  }
+  if (k === 'm' && !e.repeat && !e.ctrlKey) { map.toggle(); return; }
+  if (e.code === 'Digit1' && !e.repeat) { starRoom.reset(); lockStarDoor(true); house.setDim(STAR, true); hooks.banner('Star Room reset: a new chain', 1.6); return; }   // (testing)
+  if (k === 'e' && !e.repeat && myRoom === STAR && !leaving) { zapCenter(); return; }
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jumpAsked = true; return; }
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
     keys.add(k);
@@ -431,12 +485,11 @@ function shown(o) { for (; o; o = o.parent) if (!o.visible) return false; return
 function pickUnder(e) {
   pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  raycaster.far = 30;
+  raycaster.far = 80;
   const hit = raycaster.intersectObjects(scene.children, true).find(h => shown(h.object) && !h.object.userData.avatar && h.object !== marker
-    && !h.object.isSprite && !h.object.isPoints && !(h.object.material && h.object.material.blending === THREE.AdditiveBlending));
+    && !h.object.isSprite && !h.object.isPoints && !h.object.isLine && !(h.object.material && h.object.material.blending === THREE.AdditiveBlending));
   if (!hit) return null;
   if (hit.object.userData.portalFrame) return { home: true };
-  if (hit.object.userData.floor2) return { floor2: true };
   if (house.isFloor(hit.object)) return { floor: hit.point };
   return null;
 }
@@ -465,7 +518,7 @@ window.addEventListener('pointermove', e => {
   if (!downAt && e.target === canvas && !PHONE) {
     const p = pickUnder(e);
     pointedHome = !!(p && p.home);
-    canvas.style.cursor = p && (p.home || p.floor2) ? 'pointer' : 'default';
+    canvas.style.cursor = p && p.home ? 'pointer' : 'default';
   }
 });
 window.addEventListener('pointerup', e => {
@@ -473,10 +526,15 @@ window.addEventListener('pointerup', e => {
   downAt = null;
   endTouch(e);
   if (!wasTap || !S.myName || leaving) return;
+  if (e.pointerType === 'touch' && myRoom === STAR) {   // (on a phone a tap zaps where you tapped; the floor still walks)
+    pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const p0 = pickUnder(e);
+    if (!p0 || !p0.floor) { zapAlong(raycaster.ray); return; }
+  }
   const p = pickUnder(e);
   if (!p) return;
   if (p.home) goHome();
-  else if (p.floor2) { hooks.banner('🔒 Floor 2 isn\'t built yet', 2.2); try { sfx.ping(); } catch (er) {} }
   else if (p.floor && e.pointerType === 'touch') walkTo(p.floor.x, p.floor.z);   // (tap to walk with a finger only; with a mouse it's W A S D)
 });
 window.addEventListener('resize', () => {
@@ -487,7 +545,7 @@ window.addEventListener('resize', () => {
 
 // ---------- The frame loop ----------
 const clock = new THREE.Clock();
-let homeGlow = 0, foundHall = false, lastRoom = myRoom;
+let homeGlow = 0;
 const people = [me];
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
@@ -520,16 +578,15 @@ renderer.setAnimationLoop(() => {
     if (markerFade <= 0) marker.visible = false;
   } else if (marker.visible) marker.material.opacity = 0.8;
   moveAvatars(dt);
-  // which room you're in: the stairs rise the first time you walk into the Stair Hall
-  myRoom = house.roomAt(me.x, me.z);
-  if (myRoom === PLAN.hall && !foundHall) {
-    foundHall = true;
-    if (!house.stairs.on) { house.stairs.show(false); hooks.banner('✨ You found the stairs', 2.6); try { sfx.whoosh(); } catch (e) {} }
-  }
-  if (myRoom !== lastRoom && myRoom >= 0) lastRoom = myRoom;
+  // which room you're in (the lights follow it)
+  const rm = house.roomAt(me.x, me.z);
+  if (rm >= 0) myRoom = rm;
   people.length = 1;
   for (const a of Object.values(avatars)) people.push({ x: a.g.position.x, y: a.y || 0, z: a.g.position.z });
   house.tick(dt, t, people, myRoom);
+  starRoom.tick(dt, t, myRoom === STAR, me, camera.position);
+  aim.style.display = myRoom === STAR && !starRoom.solved && S.myName ? 'block' : 'none';
+  if (map.open) map.draw({ x: me.x, z: me.z, yaw }, Object.values(avatars).map(a => ({ x: a.g.position.x, z: a.g.position.z, color: RAINBOW_CSS[a.c] })));
   home.update(t);
   homeGlow += ((pointedHome || leaving ? 1 : 0) - homeGlow) * Math.min(1, dt * 6);
   homeWords.userData.setGlow(homeGlow);
@@ -546,4 +603,4 @@ const frames = n => new Promise(r => { const f = () => (--n <= 0 ? r() : window.
   await frames(2);
   window.dispatchEvent(new Event('room-ready'));
 })();
-// >>>>> END OF FILE: Haven/rooms/mansion/mansion.js <<<<<
+// >>>>> END OF FILE: Studio/rooms/mansion/mansion.js (file 5 of 5, 606 lines) <<<<<
